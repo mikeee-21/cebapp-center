@@ -13,6 +13,7 @@ class SystemActionLog(models.Model):
         RECEIVING = 'RECEIVING', 'Receiving & GRN'
         RETURN = 'RETURN', 'Supplier Return'
         SUPPLIER = 'SUPPLIER', 'Supplier Management'
+        INVOICE = 'INVOICE', 'Supplier Invoicing'
 
     module = models.CharField(max_length=30, choices=Module.choices)
     action = models.CharField(max_length=50)

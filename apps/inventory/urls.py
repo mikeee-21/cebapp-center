@@ -15,5 +15,15 @@ urlpatterns = [
     path('stock-out/', views.stock_out_view, name='stock_out'),
     path('stock-out/process/', views.stock_out_process_api, name='stock_out_process'),
     path('reports/', views.reports_view, name='reports'),
+    path('reports/export-valuation/', views.export_valuation_csv, name='export_valuation_csv'),
+    path('reports/export-movements/', views.export_movements_csv, name='export_movements_csv'),
     path('categories/create/', views.category_create_api, name='category_create'),
+    # Physical Cycle Count & Stock Adjustments (Management Approved)
+    path('adjustments/', views.adjustment_list_view, name='adjustment_list'),
+    path('adjustments/create/', views.adjustment_create_api, name='adjustment_create'),
+    path('adjustments/<int:adj_id>/review/', views.adjustment_review_api, name='adjustment_review'),
+    # Serial Number & Warranty Registry
+    path('units/', views.unit_list_view, name='unit_list'),
+    path('units/register/', views.unit_register_api, name='unit_register'),
+    path('units/<int:unit_id>/update/', views.unit_update_api, name='unit_update'),
 ]

@@ -107,9 +107,11 @@
             Sign in
           </button>
 
-          <p class="text-xs text-center text-slate-400 pt-1">
-            Forgot your password? Please contact your Super Admin for a secure reset.
-          </p>
+          <div class="text-center pt-1">
+            <a href="{% url 'accounts:password_reset' %}" class="text-xs font-semibold text-maroon-900 hover:underline">
+              Forgot your password? Reset via email
+            </a>
+          </div>
         </form>
       </div>
     </div>

@@ -209,3 +209,88 @@ class PurchaseOrderItem(models.Model):
 
     def __str__(self):
         return f"{self.purchase_order.code}: {self.item_name} ({self.quantity_received}/{self.quantity_ordered})"
+
+
+class SupplierInvoice(models.Model):
+    """Three-Way Matching (PO <-> GRN Received Value <-> Supplier Invoice) & Payment Tracking."""
+
+    class MatchStatus(models.TextChoices):
+        MATCHED = 'matched', '3-Way Matched'
+        VARIANCE = 'variance', 'Amount / Qty Variance'
+        PENDING_GRN = 'pending_grn', 'Awaiting Delivery (GRN)'
+
+    class PaymentStatus(models.TextChoices):
+        UNPAID = 'unpaid', 'Unpaid'
+        PARTIAL = 'partial', 'Partially Paid'
+        PAID = 'paid', 'Paid'
+
+    invoice_number = models.CharField(max_length=100)
+    purchase_order = models.ForeignKey(PurchaseOrder, on_delete=models.CASCADE, related_name='invoices')
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name='invoices')
+    grn = models.ForeignKey(
+        'receiving.GoodsReceivedNote',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoices',
+    )
+
+    po_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    received_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    invoice_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_paid = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+
+    match_status = models.CharField(max_length=20, choices=MatchStatus.choices, default=MatchStatus.PENDING_GRN)
+    payment_status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.UNPAID)
+
+    invoice_date = models.DateField()
+    due_date = models.DateField(null=True, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    payment_reference = models.CharField(max_length=120, blank=True)
+    invoice_file = models.FileField(upload_to='supplier_invoices/', null=True, blank=True)
+    notes = models.TextField(blank=True)
+
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='invoices_recorded',
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoices_paid_by',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('supplier', 'invoice_number')
+        ordering = ['-created_at']
+
+    @property
+    def balance_due(self):
+        return max(Decimal('0.00'), self.invoice_amount - self.amount_paid)
+
+    @property
+    def variance_amount(self):
+        return self.invoice_amount - self.received_amount
+
+    def evaluate_three_way_match(self):
+        self.po_amount = self.purchase_order.total_amount
+        received_val = sum(
+            (i.unit_price * i.quantity_received for i in self.purchase_order.items.all()),
+            Decimal('0.00'),
+        )
+        self.received_amount = received_val
+        if received_val == 0:
+            self.match_status = self.MatchStatus.PENDING_GRN
+        elif abs(self.invoice_amount - received_val) <= Decimal('0.01'):
+            self.match_status = self.MatchStatus.MATCHED
+        else:
+            self.match_status = self.MatchStatus.VARIANCE
+
+    def __str__(self):
+        return f"INV {self.invoice_number} ({self.purchase_order.code})"

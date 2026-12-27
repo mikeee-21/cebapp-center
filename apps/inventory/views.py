@@ -1,9 +1,11 @@
+import csv
 import json
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
 from django.db.models import F, Q, Sum
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -12,8 +14,10 @@ from apps.accounts.decorators import role_required
 from apps.accounts.models import User
 from apps.core.models import Notification, SystemActionLog
 from apps.core.services import generate_code, log_action, notify_role
+from apps.purchasing.models import Supplier
+from apps.receiving.models import GoodsReceivedNote
 
-from .models import InventoryItem, ItemCategory, StockMovement
+from .models import ApplianceUnit, InventoryItem, ItemCategory, StockAdjustment, StockMovement
 
 
 def _generate_sku():
@@ -372,3 +376,308 @@ def category_create_api(request):
         record_ref=cat.name,
     )
     return JsonResponse({'success': True, 'id': cat.id, 'name': cat.name, 'message': f'Category "{cat.name}" added.'})
+
+
+# ===================== CSV EXPORTS (EXCEL-READY UTF-8 BOM) =====================
+
+@role_required(User.Role.INVENTORY, User.Role.TOP_MANAGEMENT, User.Role.SUPER_ADMIN)
+def export_valuation_csv(request):
+    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response['Content-Disposition'] = f'attachment; filename="cebapp_inventory_valuation_{timezone.localdate()}.csv"'
+    writer = csv.writer(response)
+    writer.writerow([
+        'SKU', 'Item Name', 'Brand', 'Model', 'Category', 'On Hand', 'Reorder Level',
+        'Status', 'Unit Cost (PHP)', 'Selling Price (PHP)', 'Total Cost Value (PHP)', 'Total Retail Value (PHP)', 'Margin %',
+    ])
+    for i in InventoryItem.objects.filter(is_active=True).select_related('category'):
+        writer.writerow([
+            i.sku, i.name, i.brand, i.model_number, i.category.name if i.category else 'Uncategorized',
+            i.current_stock, i.reorder_level, i.stock_status_label,
+            f'{i.cost_price:.2f}', f'{i.selling_price:.2f}',
+            f'{i.total_cost_value:.2f}', f'{i.total_sales_value:.2f}', f'{i.profit_margin_pct:.2f}%',
+        ])
+    return response
+
+
+@role_required(User.Role.INVENTORY, User.Role.TOP_MANAGEMENT, User.Role.SUPER_ADMIN)
+def export_movements_csv(request):
+    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response['Content-Disposition'] = f'attachment; filename="cebapp_stock_movements_{timezone.localdate()}.csv"'
+    writer = csv.writer(response)
+    writer.writerow([
+        'Timestamp', 'Reference', 'SKU', 'Item Name', 'Movement Type', 'Reason',
+        'Qty In', 'Qty Out', 'Balance After', 'Unit Cost (PHP)', 'Recipient/Source', 'Performed By', 'Notes',
+    ])
+    for m in StockMovement.objects.select_related('item', 'performed_by').all():
+        writer.writerow([
+            timezone.localtime(m.created_at).strftime('%Y-%m-%d %H:%M:%S'),
+            m.reference_code, m.item.sku, m.item.name, m.get_movement_type_display(), m.get_reason_display(),
+            m.qty_in, m.qty_out, m.balance_after, f'{m.unit_cost:.2f}',
+            m.recipient_label, m.performed_by.full_name if m.performed_by else 'System', m.notes,
+        ])
+    return response
+
+
+# ===================== PHYSICAL CYCLE COUNT & STOCK ADJUSTMENTS =====================
+
+@role_required(User.Role.INVENTORY, User.Role.TOP_MANAGEMENT, User.Role.SUPER_ADMIN)
+def adjustment_list_view(request):
+    adjustments = StockAdjustment.objects.select_related('item', 'submitted_by', 'reviewed_by').all()
+    items = InventoryItem.objects.filter(is_active=True).order_by('name')
+    items_json = json.dumps([
+        {'id': i.id, 'sku': i.sku, 'name': i.name, 'brand': i.brand, 'current_stock': i.current_stock}
+        for i in items
+    ])
+    return render(
+        request,
+        'inventory/adjustments.html',
+        {
+            'adjustments': adjustments,
+            'items_json': items_json,
+            'reasons': StockAdjustment.Reason.choices,
+            'pending_count': adjustments.filter(status=StockAdjustment.Status.PENDING).count(),
+            'approved_count': adjustments.filter(status=StockAdjustment.Status.APPROVED).count(),
+            'rejected_count': adjustments.filter(status=StockAdjustment.Status.REJECTED).count(),
+        },
+    )
+
+
+@require_POST
+@role_required(User.Role.INVENTORY)
+def adjustment_create_api(request):
+    try:
+        data = json.loads(request.body)
+        item = get_object_or_404(InventoryItem, id=data.get('item_id'), is_active=True)
+        counted_qty = max(0, int(data.get('counted_qty', 0)))
+        variance = counted_qty - item.current_stock
+        if variance == 0:
+            return JsonResponse({'success': False, 'message': 'Counted quantity equals system quantity (0 variance).'}, status=400)
+
+        code = generate_code('ADJ', StockAdjustment, 'code')
+        adj = StockAdjustment.objects.create(
+            code=code,
+            item=item,
+            system_qty=item.current_stock,
+            counted_qty=counted_qty,
+            variance=variance,
+            reason=data.get('reason', StockAdjustment.Reason.CYCLE_COUNT),
+            notes=(data.get('notes') or '').strip(),
+            status=StockAdjustment.Status.PENDING,
+            submitted_by=request.user,
+        )
+        sign = '+' if variance > 0 else ''
+        log_action(
+            module=SystemActionLog.Module.INVENTORY,
+            action='submit_stock_adjustment',
+            description=f'Submitted cycle count variance {adj.code} for {item.sku} ({item.current_stock} -> {counted_qty}, {sign}{variance}) pending Management approval.',
+            user=request.user,
+            record_id=adj.id,
+            record_ref=adj.code,
+            new_status=adj.status,
+        )
+        notify_role(
+            role=User.Role.TOP_MANAGEMENT,
+            module=SystemActionLog.Module.INVENTORY,
+            message=f'Stock Adjustment Approval Needed: {adj.code} for {item.name} ({sign}{variance} units) — {adj.get_reason_display()}.',
+            level=Notification.Level.WARNING,
+            record_ref=adj.code,
+            link_url='/inventory/adjustments/',
+        )
+        return JsonResponse({'success': True, 'id': adj.id, 'code': adj.code, 'message': f'Submitted {adj.code} to Top Management for approval.'})
+    except ValueError:
+        return JsonResponse({'success': False, 'message': 'Invalid counted quantity.'}, status=400)
+
+
+@require_POST
+@role_required(User.Role.TOP_MANAGEMENT)
+@transaction.atomic
+def adjustment_review_api(request, adj_id):
+    adj = get_object_or_404(StockAdjustment.objects.select_for_update(), id=adj_id)
+    if adj.status != StockAdjustment.Status.PENDING:
+        return JsonResponse({'success': False, 'message': 'This adjustment has already been reviewed.'}, status=400)
+
+    data = json.loads(request.body)
+    decision = data.get('decision')
+    review_notes = (data.get('review_notes') or '').strip()
+
+    if decision not in ('approve', 'reject'):
+        return JsonResponse({'success': False, 'message': 'Invalid decision.'}, status=400)
+
+    prev = adj.status
+    adj.reviewed_by = request.user
+    adj.reviewed_at = timezone.now()
+    adj.review_notes = review_notes
+
+    if decision == 'approve':
+        item = InventoryItem.objects.select_for_update().get(id=adj.item_id)
+        new_stock = max(0, item.current_stock + adj.variance)
+        delta = new_stock - item.current_stock
+        item.current_stock = new_stock
+        item.save(update_fields=['current_stock', 'updated_at'])
+
+        StockMovement.objects.create(
+            reference_code=adj.code,
+            item=item,
+            movement_type=StockMovement.MovementType.ADJUSTMENT,
+            reason=StockMovement.IssuanceReason.DAMAGED if adj.reason == StockAdjustment.Reason.DAMAGED else StockMovement.IssuanceReason.OPENING,
+            qty_in=delta if delta > 0 else 0,
+            qty_out=abs(delta) if delta < 0 else 0,
+            balance_after=item.current_stock,
+            unit_cost=item.cost_price,
+            recipient_label='Cycle Count Adjustment',
+            notes=f'{adj.get_reason_display()}: {adj.notes} | Approved by {request.user.full_name}. {review_notes}'.strip(),
+            performed_by=request.user,
+        )
+        adj.status = StockAdjustment.Status.APPROVED
+        msg = f'Approved {adj.code}. {item.sku} stock updated to {item.current_stock}.'
+    else:
+        adj.status = StockAdjustment.Status.REJECTED
+        msg = f'Rejected stock adjustment {adj.code}.'
+
+    adj.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'review_notes'])
+    log_action(
+        module=SystemActionLog.Module.INVENTORY,
+        action=f'{decision}_stock_adjustment',
+        description=msg,
+        user=request.user,
+        record_id=adj.id,
+        record_ref=adj.code,
+        previous_status=prev,
+        new_status=adj.status,
+    )
+    notify_role(
+        role=User.Role.INVENTORY,
+        module=SystemActionLog.Module.INVENTORY,
+        message=msg,
+        level=Notification.Level.SUCCESS if decision == 'approve' else Notification.Level.WARNING,
+        record_ref=adj.code,
+        link_url='/inventory/adjustments/',
+    )
+    return JsonResponse({'success': True, 'status': adj.status, 'message': msg})
+
+
+# ===================== APPLIANCE SERIAL NUMBER & WARRANTY TRACKING =====================
+
+@role_required(User.Role.INVENTORY, User.Role.PURCHASING, User.Role.TOP_MANAGEMENT, User.Role.SUPER_ADMIN)
+def unit_list_view(request):
+    q = request.GET.get('q', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+    prefill_grn_id = request.GET.get('grn', '').strip()
+
+    units = ApplianceUnit.objects.select_related('item', 'supplier', 'grn').all()
+    if q:
+        units = units.filter(
+            Q(serial_number__icontains=q)
+            | Q(item__name__icontains=q)
+            | Q(item__brand__icontains=q)
+            | Q(customer_or_recipient__icontains=q)
+        )
+    if status_filter:
+        units = units.filter(status=status_filter)
+
+    all_units = ApplianceUnit.objects.all()
+    today = timezone.localdate()
+    stats = {
+        'total': all_units.count(),
+        'in_stock': all_units.filter(status=ApplianceUnit.Status.IN_STOCK).count(),
+        'under_warranty': all_units.filter(warranty_expiry_date__gte=today).count(),
+        'claims': all_units.filter(status=ApplianceUnit.Status.WARRANTY_CLAIM).count(),
+    }
+
+    return render(
+        request,
+        'inventory/units.html',
+        {
+            'units': units,
+            'items': InventoryItem.objects.filter(is_active=True),
+            'suppliers': Supplier.objects.filter(is_active=True),
+            'grns': GoodsReceivedNote.objects.select_related('delivery__purchase_order')[:30],
+            'status_choices': ApplianceUnit.Status.choices,
+            'stats': stats,
+            'q': q,
+            'status_filter': status_filter,
+            'prefill_grn_id': prefill_grn_id,
+            'today_iso': today.isoformat(),
+        },
+    )
+
+
+@require_POST
+@role_required(User.Role.INVENTORY)
+@transaction.atomic
+def unit_register_api(request):
+    try:
+        data = json.loads(request.body)
+        item = get_object_or_404(InventoryItem, id=data.get('item_id'), is_active=True)
+        raw_serials = data.get('serial_numbers', '')
+        serials = [s.strip() for chunk in raw_serials.splitlines() for s in chunk.split(',') if s.strip()]
+        if not serials:
+            return JsonResponse({'success': False, 'message': 'Enter at least one serial number.'}, status=400)
+
+        existing = set(ApplianceUnit.objects.filter(serial_number__in=serials).values_list('serial_number', flat=True))
+        if existing:
+            return JsonResponse({'success': False, 'message': f'Duplicate serial number(s): {", ".join(sorted(existing))}'}, status=400)
+
+        supplier = Supplier.objects.filter(id=data.get('supplier_id')).first() if data.get('supplier_id') else None
+        grn = GoodsReceivedNote.objects.select_related('delivery__purchase_order__supplier').filter(id=data.get('grn_id')).first() if data.get('grn_id') else None
+        if grn and not supplier:
+            supplier = grn.delivery.purchase_order.supplier
+
+        received_date_str = data.get('received_date') or timezone.localdate().isoformat()
+        received_date = timezone.datetime.strptime(received_date_str, '%Y-%m-%d').date()
+        warranty_months = max(0, int(data.get('warranty_months') or 12))
+        expiry_date = received_date + timedelta(days=30 * warranty_months) if warranty_months > 0 else None
+
+        created = []
+        for sn in serials:
+            created.append(ApplianceUnit(
+                serial_number=sn,
+                item=item,
+                supplier=supplier,
+                grn=grn,
+                received_date=received_date,
+                warranty_months=warranty_months,
+                warranty_expiry_date=expiry_date,
+                notes=(data.get('notes') or '').strip(),
+                registered_by=request.user,
+            ))
+        ApplianceUnit.objects.bulk_create(created)
+
+        log_action(
+            module=SystemActionLog.Module.INVENTORY,
+            action='register_serial_units',
+            description=f'Registered {len(created)} serial unit(s) for {item.sku} ({item.name}), warranty {warranty_months} mos.',
+            user=request.user,
+            record_id=item.id,
+            record_ref=item.sku,
+        )
+        return JsonResponse({'success': True, 'count': len(created), 'message': f'Registered {len(created)} appliance unit(s).'})
+    except Exception as exc:
+        return JsonResponse({'success': False, 'message': str(exc)}, status=400)
+
+
+@require_POST
+@role_required(User.Role.INVENTORY)
+def unit_update_api(request, unit_id):
+    unit = get_object_or_404(ApplianceUnit, id=unit_id)
+    data = json.loads(request.body)
+    new_status = data.get('status', unit.status)
+    if new_status not in dict(ApplianceUnit.Status.choices):
+        return JsonResponse({'success': False, 'message': 'Invalid unit status.'}, status=400)
+
+    prev = unit.status
+    unit.status = new_status
+    unit.customer_or_recipient = (data.get('customer_or_recipient') or '').strip()
+    unit.save(update_fields=['status', 'customer_or_recipient', 'updated_at'])
+
+    log_action(
+        module=SystemActionLog.Module.INVENTORY,
+        action='update_serial_unit',
+        description=f'Updated unit {unit.serial_number} ({unit.item.name}) to {unit.get_status_display()} ({unit.customer_or_recipient or "—"}).',
+        user=request.user,
+        record_id=unit.id,
+        record_ref=unit.serial_number,
+        previous_status=prev,
+        new_status=new_status,
+    )
+    return JsonResponse({'success': True, 'message': f'Updated unit {unit.serial_number}.'})

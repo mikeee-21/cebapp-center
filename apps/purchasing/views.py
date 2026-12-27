@@ -1,9 +1,12 @@
+import csv
 import json
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
+from django.core.mail import send_mail
 from django.db import transaction
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -13,9 +16,18 @@ from apps.accounts.models import User
 from apps.core.models import Notification, SystemActionLog
 from apps.core.services import generate_code, log_action, notify_role
 from apps.inventory.models import ItemCategory
+from apps.receiving.models import GoodsReceivedNote
 from apps.requisitions.models import PurchaseRequisition, PurchaseRequisitionItem
 
-from .models import CanvassBatch, CanvassQuote, PurchaseOrder, PurchaseOrderItem, Supplier, SupplierCategory
+from .models import (
+    CanvassBatch,
+    CanvassQuote,
+    PurchaseOrder,
+    PurchaseOrderItem,
+    Supplier,
+    SupplierCategory,
+    SupplierInvoice,
+)
 
 
 # ===================== SUPPLIERS & CATEGORIES =====================
@@ -552,3 +564,264 @@ def po_update_status_api(request, po_id):
             link_url=f'/receiving/inspect/{po.id}/',
         )
     return JsonResponse({'success': True, 'message': f'{po.code} updated to {po.get_status_display()}.'})
+
+
+# ===================== SUPPLIER EMAIL DISPATCH (RFQ & PO) =====================
+
+@require_POST
+@role_required(User.Role.PURCHASING)
+def canvass_email_suppliers_api(request, batch_id):
+    batch = get_object_or_404(
+        CanvassBatch.objects.select_related('requisition').prefetch_related('invited_suppliers', 'requisition__items'),
+        id=batch_id,
+    )
+    suppliers_with_email = [s for s in batch.invited_suppliers.all() if s.email]
+    if not suppliers_with_email:
+        return JsonResponse({'success': False, 'message': 'None of the invited suppliers have an email address on file.'}, status=400)
+
+    lines = '\n'.join(
+        f"  - {i.quantity} {i.unit_of_measure} x {i.item_name} ({i.brand} {i.model_number}) {i.specifications}".strip()
+        for i in batch.requisition.items.all()
+    )
+    sent_count = 0
+    for sup in suppliers_with_email:
+        body = (
+            f"Dear {sup.contact_person or sup.name},\n\n"
+            f"CebApp Center invites you to submit a quotation for Request for Quotation {batch.code} "
+            f"(Ref: {batch.requisition.code} — {batch.requisition.title}):\n\n"
+            f"{lines}\n\n"
+            f"Please reply with your best unit prices, lead time (in days), and warranty terms.\n\n"
+            f"Thank you,\nPurchasing Department — CebApp Center"
+        )
+        send_mail(
+            subject=f"Request for Quotation: {batch.code} — CebApp Center",
+            message=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[sup.email],
+            fail_silently=False,
+        )
+        sent_count += 1
+
+    log_action(
+        module=SystemActionLog.Module.CANVASS,
+        action='email_rfq_suppliers',
+        description=f'Sent RFQ {batch.code} email to {sent_count} supplier(s).',
+        user=request.user,
+        record_id=batch.id,
+        record_ref=batch.code,
+    )
+    mode = 'SMTP' if 'smtp' in settings.EMAIL_BACKEND else 'Dev Console'
+    return JsonResponse({'success': True, 'sent_count': sent_count, 'message': f'Dispatched RFQ {batch.code} to {sent_count} supplier(s) ({mode}).'})
+
+
+@require_POST
+@role_required(User.Role.PURCHASING)
+def po_email_supplier_api(request, po_id):
+    po = get_object_or_404(
+        PurchaseOrder.objects.select_related('supplier', 'requisition').prefetch_related('items'),
+        id=po_id,
+    )
+    if not po.supplier.email:
+        return JsonResponse({'success': False, 'message': f'{po.supplier.name} has no email address configured.'}, status=400)
+
+    lines = '\n'.join(
+        f"  - {i.quantity_ordered} {i.unit_of_measure} x {i.item_name} ({i.brand} {i.model_number}) @ PHP {i.unit_price:,.2f} = PHP {i.line_total:,.2f}"
+        for i in po.items.all()
+    )
+    body = (
+        f"Dear {po.supplier.contact_person or po.supplier.name},\n\n"
+        f"Please find Official Purchase Order {po.code} from CebApp Center:\n\n"
+        f"{lines}\n\n"
+        f"GRAND TOTAL: PHP {po.total_amount:,.2f}\n"
+        f"Expected Delivery Date: {po.expected_delivery_date or 'To be confirmed'}\n\n"
+        f"Please include your signed Delivery Receipt (DR) upon delivery.\n\n"
+        f"Regards,\nPurchasing Department — CebApp Center"
+    )
+    send_mail(
+        subject=f"Purchase Order {po.code} — CebApp Center",
+        message=body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[po.supplier.email],
+        fail_silently=False,
+    )
+    log_action(
+        module=SystemActionLog.Module.PO,
+        action='email_po_supplier',
+        description=f'Emailed official Purchase Order {po.code} to {po.supplier.name} ({po.supplier.email}).',
+        user=request.user,
+        record_id=po.id,
+        record_ref=po.code,
+    )
+    mode = 'SMTP' if 'smtp' in settings.EMAIL_BACKEND else 'Dev Console'
+    return JsonResponse({'success': True, 'message': f'Sent PO {po.code} to {po.supplier.email} ({mode}).'})
+
+
+# ===================== PO CSV EXPORT =====================
+
+@role_required(User.Role.INVENTORY, User.Role.PURCHASING, User.Role.TOP_MANAGEMENT, User.Role.SUPER_ADMIN)
+def export_po_csv(request):
+    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response['Content-Disposition'] = f'attachment; filename="cebapp_purchase_orders_{timezone.localdate()}.csv"'
+    writer = csv.writer(response)
+    writer.writerow([
+        'PO Number', 'PR Code', 'Supplier', 'Status', 'Total Amount (PHP)',
+        'Ordered Qty', 'Received Qty', 'Fulfillment %', 'Expected Delivery', 'Approved By', 'Created At',
+    ])
+    for po in PurchaseOrder.objects.select_related('supplier', 'requisition', 'approved_by').prefetch_related('items'):
+        writer.writerow([
+            po.code, po.requisition.code, po.supplier.name, po.get_status_display(),
+            f'{po.total_amount:.2f}', po.total_ordered_qty, po.total_received_qty, f'{po.fulfillment_pct}%',
+            po.expected_delivery_date.isoformat() if po.expected_delivery_date else '',
+            po.approved_by.full_name if po.approved_by else '',
+            timezone.localtime(po.created_at).strftime('%Y-%m-%d %H:%M'),
+        ])
+    return response
+
+
+# ===================== SUPPLIER INVOICING & THREE-WAY MATCHING =====================
+
+@role_required(User.Role.PURCHASING, User.Role.TOP_MANAGEMENT, User.Role.SUPER_ADMIN)
+def invoice_list_view(request):
+    invoices = SupplierInvoice.objects.select_related('supplier', 'purchase_order', 'grn', 'recorded_by', 'approved_by').all()
+    eligible_pos = PurchaseOrder.objects.exclude(
+        status__in=[PurchaseOrder.Status.DRAFT, PurchaseOrder.Status.CANCELLED]
+    ).select_related('supplier').prefetch_related('items')
+
+    po_map = {}
+    for po in eligible_pos:
+        received_val = sum((i.unit_price * i.quantity_received for i in po.items.all()), Decimal('0.00'))
+        po_map[str(po.id)] = {
+            'po_amount': float(po.total_amount),
+            'received_amount': float(received_val),
+        }
+
+    total_billed = sum((inv.invoice_amount for inv in invoices), Decimal('0.00'))
+    total_outstanding = sum((inv.balance_due for inv in invoices), Decimal('0.00'))
+    stats = {
+        'total_billed': total_billed,
+        'total_outstanding': total_outstanding,
+        'matched_count': invoices.filter(match_status=SupplierInvoice.MatchStatus.MATCHED).count(),
+        'variance_count': invoices.filter(match_status=SupplierInvoice.MatchStatus.VARIANCE).count(),
+    }
+
+    return render(
+        request,
+        'purchasing/invoice_list.html',
+        {
+            'invoices': invoices,
+            'eligible_pos': eligible_pos,
+            'po_map_json': json.dumps(po_map),
+            'stats': stats,
+            'today_iso': timezone.localdate().isoformat(),
+        },
+    )
+
+
+@require_POST
+@role_required(User.Role.PURCHASING)
+@transaction.atomic
+def invoice_create_api(request):
+    try:
+        po = get_object_or_404(PurchaseOrder.objects.select_related('supplier').prefetch_related('items', 'deliveries__grn'), id=request.POST.get('purchase_order_id'))
+        inv_num = (request.POST.get('invoice_number') or '').strip()
+        inv_amount = Decimal(str(request.POST.get('invoice_amount') or '0'))
+        inv_date_str = request.POST.get('invoice_date') or timezone.localdate().isoformat()
+        due_date_str = request.POST.get('due_date') or ''
+
+        if not inv_num or inv_amount <= 0:
+            return JsonResponse({'success': False, 'message': 'Invoice number and positive amount are required.'}, status=400)
+        if SupplierInvoice.objects.filter(supplier=po.supplier, invoice_number__iexact=inv_num).exists():
+            return JsonResponse({'success': False, 'message': f'Invoice {inv_num} already recorded for {po.supplier.name}.'}, status=400)
+
+        latest_grn = GoodsReceivedNote.objects.filter(delivery__purchase_order=po).order_by('-created_at').first()
+
+        inv = SupplierInvoice(
+            invoice_number=inv_num,
+            purchase_order=po,
+            supplier=po.supplier,
+            grn=latest_grn,
+            invoice_amount=inv_amount,
+            invoice_date=timezone.datetime.strptime(inv_date_str, '%Y-%m-%d').date(),
+            due_date=timezone.datetime.strptime(due_date_str, '%Y-%m-%d').date() if due_date_str else None,
+            invoice_file=request.FILES.get('invoice_file'),
+            notes=(request.POST.get('notes') or '').strip(),
+            recorded_by=request.user,
+        )
+        inv.evaluate_three_way_match()
+        inv.save()
+
+        log_action(
+            module=SystemActionLog.Module.INVOICE,
+            action='record_supplier_invoice',
+            description=f'Recorded Invoice {inv.invoice_number} for {po.code} (₱{inv.invoice_amount:,.2f}) — {inv.get_match_status_display()}.',
+            user=request.user,
+            record_id=inv.id,
+            record_ref=inv.invoice_number,
+            new_status=inv.match_status,
+        )
+        notify_role(
+            role=User.Role.TOP_MANAGEMENT,
+            module=SystemActionLog.Module.INVOICE,
+            message=f'Supplier Invoice {inv.invoice_number} ({po.supplier.name}, ₱{inv.invoice_amount:,.2f}) — {inv.get_match_status_display()}.',
+            level=Notification.Level.WARNING if inv.match_status == SupplierInvoice.MatchStatus.VARIANCE else Notification.Level.INFO,
+            record_ref=inv.invoice_number,
+            link_url='/purchasing/invoices/',
+        )
+        return JsonResponse({
+            'success': True,
+            'id': inv.id,
+            'match_status': inv.match_status,
+            'message': f'Recorded {inv.invoice_number} ({inv.get_match_status_display()}).',
+        })
+    except (InvalidOperation, ValueError) as exc:
+        return JsonResponse({'success': False, 'message': f'Invalid invoice input: {exc}'}, status=400)
+
+
+@require_POST
+@role_required(User.Role.TOP_MANAGEMENT)
+@transaction.atomic
+def invoice_record_payment_api(request, invoice_id):
+    inv = get_object_or_404(SupplierInvoice.objects.select_for_update(), id=invoice_id)
+    try:
+        data = json.loads(request.body)
+        paid = Decimal(str(data.get('amount_paid') or '0'))
+        ref = (data.get('payment_reference') or '').strip()
+        if paid <= 0 or not ref:
+            return JsonResponse({'success': False, 'message': 'Payment amount (> 0) and reference are required.'}, status=400)
+
+        prev = inv.payment_status
+        inv.amount_paid = min(inv.invoice_amount, inv.amount_paid + paid)
+        inv.payment_reference = ref
+        inv.approved_by = request.user
+        if inv.amount_paid >= inv.invoice_amount:
+            inv.payment_status = SupplierInvoice.PaymentStatus.PAID
+            inv.paid_at = timezone.now()
+        else:
+            inv.payment_status = SupplierInvoice.PaymentStatus.PARTIAL
+        inv.save()
+
+        log_action(
+            module=SystemActionLog.Module.INVOICE,
+            action='record_invoice_payment',
+            description=f'Recorded payment of ₱{paid:,.2f} (Ref: {ref}) for Invoice {inv.invoice_number}. Status: {inv.get_payment_status_display()}.',
+            user=request.user,
+            record_id=inv.id,
+            record_ref=inv.invoice_number,
+            previous_status=prev,
+            new_status=inv.payment_status,
+        )
+        notify_role(
+            role=User.Role.PURCHASING,
+            module=SystemActionLog.Module.INVOICE,
+            message=f'Top Management recorded payment (Ref: {ref}) on Invoice {inv.invoice_number} — now {inv.get_payment_status_display()}.',
+            level=Notification.Level.SUCCESS,
+            record_ref=inv.invoice_number,
+            link_url='/purchasing/invoices/',
+        )
+        return JsonResponse({
+            'success': True,
+            'payment_status': inv.payment_status,
+            'message': f'Payment recorded for {inv.invoice_number} ({inv.get_payment_status_display()}).',
+        })
+    except (InvalidOperation, ValueError):
+        return JsonResponse({'success': False, 'message': 'Invalid payment amount.'}, status=400)

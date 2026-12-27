@@ -9,14 +9,20 @@
   <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
     <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-base font-bold text-slate-900">Action Audit Trail (Latest 100)</h2>
-      <form method="get">
-        <select name="module" onchange="this.form.submit()" class="rounded-xl border border-slate-300 px-3 py-1.5 text-sm">
-          <option value="">All Modules</option>
-          {% for code, label in modules %}
-            <option value="{{ code }}" {% if module_filter == code %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </form>
+      <div class="flex flex-wrap items-center gap-2">
+        <form method="get">
+          <select name="module" onchange="this.form.submit()" class="rounded-xl border border-slate-300 px-3 py-1.5 text-sm">
+            <option value="">All Modules</option>
+            {% for code, label in modules %}
+              <option value="{{ code }}" {% if module_filter == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </form>
+        <a href="{% url 'core:export_audit_logs_csv' %}"
+           class="px-3.5 py-1.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-900 text-xs font-semibold hover:bg-emerald-100 whitespace-nowrap">
+          Export CSV
+        </a>
+      </div>
     </div>
     <div class="overflow-x-auto">
       <table class="w-full text-sm text-left">

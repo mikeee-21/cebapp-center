@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Stock Adjustments & Cycle Counts{% endblock %}
+{% block page_title %}Physical Stock Count &amp; Adjustments{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Inventory submits physical count variances; Top Management approves before stock balances update</p>{% endblock %}
+
+{% block content %}
+<script>
+function adjustmentsPage() {
+  return {
+    modal: false,
+    saving: false,
+    form: { item_id: '', counted_qty: 0, reason: 'cycle_count', notes: '' },
+    systemQty: 0,
+    items: {{ items_json|safe }},
+    onItemChange() {
+      const found = this.items.find(i => String(i.id) === String(this.form.item_id));
+      this.systemQty = found ? found.current_stock : 0;
+      this.form.counted_qty = this.systemQty;
+    },
+    get variance() {
+      return (Number(this.form.counted_qty) || 0) - this.systemQty;
+    },
+    async submitAdj() {
+      if (!this.form.item_id) { CebApp.toast('Select an item.', 'error'); return; }
+      if (this.variance === 0) { CebApp.toast('Variance is 0 — no adjustment needed.', 'warning'); return; }
+      this.saving = true;
+      try {
+        const res = await CebApp.request('{% url 'inventory:adjustment_create' %}', { body: this.form });
+        CebApp.toast(res.message);
+        setTimeout(() => location.reload(), 600);
+      } catch (e) { CebApp.toast(e.message, 'error'); }
+      finally { this.saving = false; }
+    },
+    async review(id, decision) {
+      const note = prompt(decision === 'approve' ? 'Optional approval note:' : 'Reason for rejecting this variance:');
+      if (note === null) return;
+      if (decision === 'reject' && !note.trim()) { CebApp.toast('Provide a reason to reject.', 'error'); return; }
+      try {
+        const res = await CebApp.request(`/inventory/adjustments/${id}/review/`, { body: { decision, review_notes: note } });
+        CebApp.toast(res.message);
+        setTimeout(() => location.reload(), 600);
+      } catch (e) { CebApp.toast(e.message, 'error'); }
+    }
+  };
+}
+</script>
+
+<div class="space-y-6" x-data="adjustmentsPage()">
+  <!-- KPI Row -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="bg-white border border-amber-200 bg-amber-50/40 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-amber-800">Pending Approval</p>
+      <p class="text-2xl font-extrabold text-amber-900 mt-1">{{ pending_count }}</p>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Approved &amp; Applied</p>
+      <p class="text-2xl font-extrabold text-emerald-700 mt-1">{{ approved_count }}</p>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Rejected</p>
+      <p class="text-2xl font-extrabold text-rose-700 mt-1">{{ rejected_count }}</p>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+      <h2 class="text-base font-bold text-slate-900">Cycle Count Variance Log</h2>
+      {% if user.role == 'inventory' %}
+        <button @click="modal = true" type="button"
+                class="px-4 py-2 rounded-xl bg-maroon-900 hover:bg-maroon-800 text-white text-sm font-semibold cursor-pointer whitespace-nowrap">
+          + Submit Physical Count
+        </button>
+      {% endif %}
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-5 py-3 whitespace-nowrap">Adj #</th>
+            <th class="px-5 py-3">Item &amp; Reason</th>
+            <th class="px-4 py-3 text-center whitespace-nowrap">System &rarr; Counted</th>
+            <th class="px-4 py-3 text-center whitespace-nowrap">Variance</th>
+            <th class="px-5 py-3 whitespace-nowrap">Status</th>
+            <th class="px-5 py-3 text-right whitespace-nowrap">Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for a in adjustments %}
+          <tr class="hover:bg-slate-50/70">
+            <td class="px-5 py-3.5 font-mono text-xs font-bold text-maroon-900 whitespace-nowrap">
+              <p>{{ a.code }}</p>
+              <p class="font-sans font-normal text-slate-400">{{ a.created_at|date:"M d, Y" }}</p>
+            </td>
+            <td class="px-5 py-3.5">
+              <p class="font-semibold text-slate-900">{{ a.item.name }} <span class="text-xs font-normal text-slate-500">({{ a.item.sku }})</span></p>
+              <p class="text-xs text-slate-500">{{ a.get_reason_display }} &middot; By {{ a.submitted_by.full_name|default:"—" }}</p>
+              {% if a.notes %}<p class="text-xs text-slate-400 mt-0.5">{{ a.notes }}</p>{% endif %}
+            </td>
+            <td class="px-4 py-3.5 text-center font-semibold text-xs whitespace-nowrap">{{ a.system_qty }} &rarr; {{ a.counted_qty }}</td>
+            <td class="px-4 py-3.5 text-center font-extrabold whitespace-nowrap">
+              {% if a.variance > 0 %}
+                <span class="text-emerald-700">+{{ a.variance }}</span>
+              {% else %}
+                <span class="text-rose-700">{{ a.variance }}</span>
+              {% endif %}
+            </td>
+            <td class="px-5 py-3.5 whitespace-nowrap">
+              <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap
+                {% if a.status == 'pending' %}bg-amber-100 text-amber-800
+                {% elif a.status == 'approved' %}bg-emerald-100 text-emerald-800
+                {% else %}bg-rose-100 text-rose-800{% endif %}">
+                {{ a.get_status_display }}
+              </span>
+              {% if a.reviewed_by %}
+                <p class="text-[11px] text-slate-400 mt-0.5">By {{ a.reviewed_by.full_name }}</p>
+              {% endif %}
+            </td>
+            <td class="px-5 py-3.5 text-right whitespace-nowrap">
+              {% if a.status == 'pending' and user.role == 'top_management' %}
+                <div class="inline-flex gap-1.5">
+                  <button @click="review({{ a.id }}, 'approve')" class="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer">Approve</button>
+                  <button @click="review({{ a.id }}, 'reject')" class="px-3 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold cursor-pointer">Reject</button>
+                </div>
+              {% else %}
+                <span class="text-xs text-slate-400">{{ a.review_notes|default:"—" }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="px-5 py-12 text-center text-slate-400">No physical stock adjustments recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Submit Adjustment Modal -->
+  <div x-show="modal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="modal = false" class="bg-white rounded-2xl max-w-lg w-full shadow-xl overflow-hidden">
+      <div class="px-6 py-4 bg-maroon-900 text-white flex items-center justify-between">
+        <h3 class="font-bold">Submit Physical Stock Count</h3>
+        <button @click="modal = false" class="text-white/70 hover:text-white">&times;</button>
+      </div>
+      <form @submit.prevent="submitAdj" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Appliance / SKU *</label>
+          <select x-model="form.item_id" @change="onItemChange()" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            <option value="">Select inventory item...</option>
+            <template x-for="i in items" :key="i.id">
+              <option :value="i.id" x-text="`${i.sku} — ${i.name} (${i.brand}) [System: ${i.current_stock}]`"></option>
+            </template>
+          </select>
+        </div>
+        <div class="grid grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+          <div>
+            <p class="text-[11px] text-slate-500">System Qty</p>
+            <p class="text-lg font-bold text-slate-900" x-text="systemQty"></p>
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-500">Physical Count *</label>
+            <input x-model.number="form.counted_qty" type="number" min="0" required class="w-20 text-center rounded-lg border border-slate-300 bg-white py-1 text-sm font-bold">
+          </div>
+          <div>
+            <p class="text-[11px] text-slate-500">Variance</p>
+            <p class="text-lg font-extrabold" :class="variance > 0 ? 'text-emerald-700' : (variance < 0 ? 'text-rose-700' : 'text-slate-400')"
+               x-text="(variance > 0 ? '+' : '') + variance"></p>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Reason *</label>
+          <select x-model="form.reason" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            {% for code, label in reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Explanation / Evidence *</label>
+          <textarea x-model="form.notes" rows="2" required placeholder="Explain findings from physical warehouse count..."
+                    class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="modal = false" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Cancel</button>
+          <button type="submit" :disabled="saving" class="px-4 py-2 rounded-xl bg-maroon-900 text-white text-sm font-semibold cursor-pointer">Submit for Management Approval</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

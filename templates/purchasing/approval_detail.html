@@ -5,54 +5,63 @@
 {% block page_subtitle %}<p class="text-xs text-slate-500">{{ batch.requisition.code }} — {{ batch.requisition.title }}</p>{% endblock %}
 
 {% block content %}
-<div x-data="{
-  selections: {
-    {% for row in rows %}
-      '{{ row.item.id }}': {% for c in row.quotes %}{% if c.quote and c.quote.unit_price == row.lowest_price %}{{ c.quote.id }}{% endif %}{% endfor %}null,
-    {% endfor %}
-  },
-  prices: {
-    {% for row in rows %}
-      {% for c in row.quotes %}{% if c.quote %}'{{ c.quote.id }}': {{ c.quote.total_price }},{% endif %}{% endfor %}
-    {% endfor %}
-  },
-  decision_notes: '',
-  working: false,
-  get estimatedTotal() {
-    return Object.values(this.selections).reduce((acc, qid) => acc + (Number(this.prices[String(qid)]) || 0), 0);
-  },
-  async approve() {
-    if (!confirm('Approve this requisition and generate Purchase Order(s) for the selected winning suppliers?')) return;
-    this.working = true;
-    try {
-      const res = await CebApp.request('{% url 'purchasing:approval_approve' batch.id %}', {
-        body: { selections: this.selections, decision_notes: this.decision_notes }
-      });
-      CebApp.toast(res.message);
-      setTimeout(() => { window.location.href = '{% url 'purchasing:po_list' %}'; }, 700);
-    } catch (e) { CebApp.toast(e.message, 'error'); }
-    finally { this.working = false; }
-  },
-  async reject() {
-    if (!this.decision_notes.trim()) { CebApp.toast('Enter revision/rejection notes first.', 'error'); return; }
-    this.working = true;
-    try {
-      const res = await CebApp.request('{% url 'purchasing:approval_reject' batch.id %}', {
-        body: { decision_notes: this.decision_notes }
-      });
-      CebApp.toast(res.message);
-      setTimeout(() => { window.location.href = '{% url 'purchasing:approval_queue' %}'; }, 600);
-    } catch (e) { CebApp.toast(e.message, 'error'); }
-    finally { this.working = false; }
-  }
-}" x-init="
-  // Auto-clean preselected lowest quote values (strip trailing null)
+<script>
+function approvalPage() {
+  const initialSelections = {};
+  const quotePrices = {};
   {% for row in rows %}
-    {% for c in row.quotes %}{% if c.quote and c.quote.unit_price == row.lowest_price %}
-      selections['{{ row.item.id }}'] = {{ c.quote.id }};
-    {% endif %}{% endfor %}
+    initialSelections['{{ row.item.id }}'] = null;
+    {% for c in row.quotes %}
+      {% if c.quote %}
+        quotePrices['{{ c.quote.id }}'] = {{ c.quote.total_price }};
+        {% if c.quote.is_selected %}
+          initialSelections['{{ row.item.id }}'] = {{ c.quote.id }};
+        {% elif c.quote.unit_price == row.lowest_price %}
+          if (initialSelections['{{ row.item.id }}'] === null) {
+            initialSelections['{{ row.item.id }}'] = {{ c.quote.id }};
+          }
+        {% endif %}
+      {% endif %}
+    {% endfor %}
   {% endfor %}
-" class="space-y-6">
+
+  return {
+    selections: initialSelections,
+    prices: quotePrices,
+    decision_notes: '',
+    working: false,
+    get estimatedTotal() {
+      return Object.values(this.selections).reduce((acc, qid) => acc + (Number(this.prices[String(qid)]) || 0), 0);
+    },
+    async approve() {
+      if (!confirm('Approve this requisition and generate Purchase Order(s) for the selected winning suppliers?')) return;
+      this.working = true;
+      try {
+        const res = await CebApp.request('{% url 'purchasing:approval_approve' batch.id %}', {
+          body: { selections: this.selections, decision_notes: this.decision_notes }
+        });
+        CebApp.toast(res.message);
+        setTimeout(() => { window.location.href = '{% url 'purchasing:po_list' %}'; }, 700);
+      } catch (e) { CebApp.toast(e.message, 'error'); }
+      finally { this.working = false; }
+    },
+    async reject() {
+      if (!this.decision_notes.trim()) { CebApp.toast('Enter revision/rejection notes first.', 'error'); return; }
+      this.working = true;
+      try {
+        const res = await CebApp.request('{% url 'purchasing:approval_reject' batch.id %}', {
+          body: { decision_notes: this.decision_notes }
+        });
+        CebApp.toast(res.message);
+        setTimeout(() => { window.location.href = '{% url 'purchasing:approval_queue' %}'; }, 600);
+      } catch (e) { CebApp.toast(e.message, 'error'); }
+      finally { this.working = false; }
+    }
+  };
+}
+</script>
+
+<div x-data="approvalPage()" class="space-y-6">
 
   <!-- Context Banner -->
   <div class="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">

@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Supplier Invoices & 3-Way Matching{% endblock %}
+{% block page_title %}Supplier Invoices &amp; Three-Way Matching{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Match Purchase Order &harr; GRN Received Value &harr; Supplier Invoice before Top Management releases payment</p>{% endblock %}
+
+{% block content %}
+<script>
+function invoiceListPage() {
+  return {
+    addModal: false,
+    payModal: false,
+    saving: false,
+    poMap: {{ po_map_json|safe }},
+    form: { purchase_order_id: '', invoice_number: '', invoice_amount: '', invoice_date: '{{ today_iso }}', due_date: '', notes: '' },
+    payForm: { id: null, invoice_number: '', balance_due: 0, amount_paid: '', payment_reference: '' },
+
+    onPoSelect() {
+      const p = this.poMap[String(this.form.purchase_order_id)];
+      if (p) {
+        this.form.invoice_amount = p.received_amount > 0 ? p.received_amount : p.po_amount;
+      }
+    },
+
+    openPay(inv) {
+      this.payForm = { ...inv, amount_paid: inv.balance_due, payment_reference: '' };
+      this.payModal = true;
+    },
+
+    async createInvoice() {
+      if (!this.form.purchase_order_id || !this.form.invoice_number.trim()) {
+        CebApp.toast('Select a PO and enter the supplier invoice number.', 'error');
+        return;
+      }
+      this.saving = true;
+      try {
+        const fd = new FormData();
+        Object.entries(this.form).forEach(([k, v]) => fd.append(k, v ?? ''));
+        if (this.$refs.invFile && this.$refs.invFile.files.length) {
+          fd.append('invoice_file', this.$refs.invFile.files[0]);
+        }
+        const res = await CebApp.request('{% url 'purchasing:invoice_create' %}', { body: fd, isFormData: true });
+        CebApp.toast(res.message);
+        setTimeout(() => location.reload(), 600);
+      } catch (e) { CebApp.toast(e.message, 'error'); }
+      finally { this.saving = false; }
+    },
+
+    async recordPayment() {
+      this.saving = true;
+      try {
+        const res = await CebApp.request(`/purchasing/invoices/${this.payForm.id}/pay/`, {
+          body: { amount_paid: this.payForm.amount_paid, payment_reference: this.payForm.payment_reference }
+        });
+        CebApp.toast(res.message);
+        setTimeout(() => location.reload(), 550);
+      } catch (e) { CebApp.toast(e.message, 'error'); }
+      finally { this.saving = false; }
+    }
+  };
+}
+</script>
+
+<div class="space-y-6" x-data="invoiceListPage()">
+
+  <!-- KPI Row -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Total Billed</p>
+      <p class="text-xl font-extrabold text-slate-900 mt-1">₱{{ stats.total_billed|floatformat:2|intcomma }}</p>
+    </div>
+    <div class="bg-white border border-rose-200 bg-rose-50/40 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-rose-800">Outstanding Payable</p>
+      <p class="text-xl font-extrabold text-rose-900 mt-1">₱{{ stats.total_outstanding|floatformat:2|intcomma }}</p>
+    </div>
+    <div class="bg-white border border-emerald-200 bg-emerald-50/40 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-emerald-800">3-Way Matched</p>
+      <p class="text-2xl font-extrabold text-emerald-900 mt-1">{{ stats.matched_count }}</p>
+    </div>
+    <div class="bg-white border border-amber-200 bg-amber-50/40 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-amber-800">Variances Flagged</p>
+      <p class="text-2xl font-extrabold text-amber-900 mt-1">{{ stats.variance_count }}</p>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-base font-bold text-slate-900">Supplier Invoices</h2>
+      {% if user.role == 'purchasing' %}
+        <button @click="addModal = true" type="button"
+                class="px-4 py-2 rounded-xl bg-maroon-900 hover:bg-maroon-800 text-white text-sm font-semibold cursor-pointer whitespace-nowrap">
+          + Record Supplier Invoice
+        </button>
+      {% endif %}
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-5 py-3 whitespace-nowrap">Invoice #</th>
+            <th class="px-5 py-3">Supplier &amp; PO</th>
+            <th class="px-4 py-3 text-right whitespace-nowrap">PO / GRN Value</th>
+            <th class="px-4 py-3 text-right whitespace-nowrap">Invoiced / Due</th>
+            <th class="px-4 py-3 whitespace-nowrap">3-Way Match</th>
+            <th class="px-4 py-3 whitespace-nowrap">Payment</th>
+            <th class="px-5 py-3 text-right whitespace-nowrap">Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for inv in invoices %}
+          <tr class="hover:bg-slate-50/70">
+            <td class="px-5 py-3.5 whitespace-nowrap">
+              <p class="font-mono text-xs font-bold text-maroon-900">{{ inv.invoice_number }}</p>
+              <p class="text-[11px] text-slate-400">Due: {{ inv.due_date|date:"M d, Y"|default:"—" }}</p>
+            </td>
+            <td class="px-5 py-3.5">
+              <p class="font-semibold text-slate-900">{{ inv.supplier.name }}</p>
+              <p class="text-xs text-slate-500">
+                <a href="{% url 'purchasing:po_detail' inv.purchase_order.id %}" class="hover:underline font-mono">{{ inv.purchase_order.code }}</a>
+                {% if inv.grn %} &middot; {{ inv.grn.code }}{% endif %}
+              </p>
+            </td>
+            <td class="px-4 py-3.5 text-right text-xs whitespace-nowrap">
+              <p class="text-slate-500">PO: ₱{{ inv.po_amount|floatformat:2|intcomma }}</p>
+              <p class="font-semibold text-slate-800">GRN: ₱{{ inv.received_amount|floatformat:2|intcomma }}</p>
+            </td>
+            <td class="px-4 py-3.5 text-right text-xs whitespace-nowrap">
+              <p class="font-bold text-slate-900">₱{{ inv.invoice_amount|floatformat:2|intcomma }}</p>
+              <p class="{% if inv.balance_due > 0 %}text-rose-700 font-semibold{% else %}text-emerald-700{% endif %}">
+                Bal: ₱{{ inv.balance_due|floatformat:2|intcomma }}
+              </p>
+            </td>
+            <td class="px-4 py-3.5 whitespace-nowrap">
+              <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap
+                {% if inv.match_status == 'matched' %}bg-emerald-100 text-emerald-800
+                {% elif inv.match_status == 'variance' %}bg-rose-100 text-rose-800
+                {% else %}bg-amber-100 text-amber-800{% endif %}">
+                {{ inv.get_match_status_display }}
+              </span>
+            </td>
+            <td class="px-4 py-3.5 whitespace-nowrap">
+              <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap
+                {% if inv.payment_status == 'paid' %}bg-emerald-100 text-emerald-800
+                {% elif inv.payment_status == 'partial' %}bg-sky-100 text-sky-800
+                {% else %}bg-slate-100 text-slate-700{% endif %}">
+                {{ inv.get_payment_status_display }}
+              </span>
+              {% if inv.payment_reference %}<p class="text-[11px] text-slate-400 mt-0.5">{{ inv.payment_reference }}</p>{% endif %}
+            </td>
+            <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-1.5">
+              {% if inv.invoice_file %}
+                <a href="{{ inv.invoice_file.url }}" target="_blank" class="text-xs font-semibold text-slate-600 hover:underline">File</a>
+              {% endif %}
+              {% if user.role == 'top_management' and inv.payment_status != 'paid' %}
+                <button @click="openPay({ id: {{ inv.id }}, invoice_number: '{{ inv.invoice_number|escapejs }}', balance_due: {{ inv.balance_due }} })"
+                        class="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer">
+                  Record Payment
+                </button>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" class="px-5 py-12 text-center text-slate-400">No supplier invoices recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Record Invoice Modal -->
+  <div x-show="addModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="addModal = false" class="bg-white rounded-2xl max-w-lg w-full shadow-xl overflow-hidden">
+      <div class="px-6 py-4 bg-maroon-900 text-white flex items-center justify-between">
+        <h3 class="font-bold">Record Supplier Invoice (3-Way Match)</h3>
+        <button @click="addModal = false" class="text-white/70 hover:text-white">&times;</button>
+      </div>
+      <form @submit.prevent="createInvoice" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Purchase Order *</label>
+          <select x-model="form.purchase_order_id" @change="onPoSelect()" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            <option value="">Select PO...</option>
+            {% for po in eligible_pos %}
+              <option value="{{ po.id }}">{{ po.code }} — {{ po.supplier.name }} (PO: ₱{{ po.total_amount|floatformat:2|intcomma }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Supplier Invoice # *</label>
+            <input x-model="form.invoice_number" required placeholder="e.g., SI-2026-4410" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Invoice Amount (₱) *</label>
+            <input x-model="form.invoice_amount" type="number" step="0.01" min="0.01" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Invoice Date *</label>
+            <input x-model="form.invoice_date" type="date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Due Date</label>
+            <input x-model="form.due_date" type="date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Attach Supplier Invoice PDF/Image</label>
+          <input x-ref="invFile" type="file" accept=".pdf,.png,.jpg,.jpeg" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-slate-50">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+          <input x-model="form.notes" placeholder="Payment terms (e.g., Net 30)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="addModal = false" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Cancel</button>
+          <button type="submit" :disabled="saving" class="px-4 py-2 rounded-xl bg-maroon-900 text-white text-sm font-semibold cursor-pointer">Save &amp; Run 3-Way Match</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Record Payment Modal -->
+  <div x-show="payModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="payModal = false" class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+      <div class="px-6 py-4 bg-emerald-800 text-white flex items-center justify-between">
+        <h3 class="font-bold">Record Payment: <span x-text="payForm.invoice_number"></span></h3>
+        <button @click="payModal = false" class="text-white/70 hover:text-white">&times;</button>
+      </div>
+      <form @submit.prevent="recordPayment" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Amount Paid (₱) *</label>
+          <input x-model="payForm.amount_paid" type="number" step="0.01" min="0.01" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          <p class="text-[11px] text-slate-400 mt-1" x-text="'Current Balance Due: ' + CebApp.formatPHP(payForm.balance_due)"></p>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Reference (Check # / Bank Ref) *</label>
+          <input x-model="payForm.payment_reference" required placeholder="e.g., BDO-TRF-2026-9912 or Check #004512" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="payModal = false" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Cancel</button>
+          <button type="submit" :disabled="saving" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-sm font-semibold cursor-pointer">Confirm Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

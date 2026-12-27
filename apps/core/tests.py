@@ -3,6 +3,7 @@ import sys
 from decimal import Decimal
 
 import django
+from django.core import mail
 from django.template.context import BaseContext
 from django.test import Client, TestCase
 from django.urls import reverse
@@ -19,8 +20,8 @@ if sys.version_info >= (3, 14) and django.VERSION < (5, 2):
 
 from apps.accounts.models import Department, User
 from apps.core.models import Notification
-from apps.inventory.models import InventoryItem, ItemCategory, StockMovement
-from apps.purchasing.models import CanvassBatch, CanvassQuote, PurchaseOrder, Supplier
+from apps.inventory.models import ApplianceUnit, InventoryItem, ItemCategory, StockAdjustment, StockMovement
+from apps.purchasing.models import CanvassBatch, CanvassQuote, PurchaseOrder, Supplier, SupplierInvoice
 from apps.receiving.models import GoodsReceivedNote, ReturnCase
 from apps.requisitions.models import ItemRequest, PurchaseRequisition
 
@@ -243,3 +244,108 @@ class CebAppERPEndToEndTests(TestCase):
         self.assertIsNotNone(req2.linked_pr)
         # Shortfall quantity in generated PR should be exact: 5 requested - 1 live stock = 4
         self.assertEqual(req2.linked_pr.items.first().quantity, 4)
+
+    def test_enterprise_features_adjustments_serials_invoices_emails_csv_charts(self):
+        c = Client()
+
+        # 1. Dashboard charts + CSV Exports + Password Reset form
+        c.force_login(self.u_mgt)
+        dash = c.get(reverse('core:dashboard'))
+        self.assertEqual(dash.status_code, 200)
+        self.assertIn('supplierSpendChart', dash.content.decode())
+
+        self.assertEqual(c.get(reverse('inventory:export_valuation_csv')).status_code, 200)
+        self.assertEqual(c.get(reverse('inventory:export_movements_csv')).status_code, 200)
+        self.assertEqual(c.get(reverse('purchasing:export_po_csv')).status_code, 200)
+
+        c.force_login(self.u_adm)
+        self.assertEqual(c.get(reverse('core:export_audit_logs_csv')).status_code, 200)
+        c.logout()
+        self.assertEqual(c.get(reverse('accounts:password_reset')).status_code, 200)
+
+        # 2. Cycle Count Stock Adjustment (Inventory submits -> stock unchanged -> Management approves -> stock updates!)
+        c.force_login(self.u_inv)
+        resp = c.post(
+            reverse('inventory:adjustment_create'),
+            data=json.dumps({'item_id': self.item.id, 'counted_qty': 5, 'reason': 'found_stock', 'notes': 'Found 3 units in backroom'}),
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        adj_id = resp.json()['id']
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.current_stock, 2)  # unchanged until Management approves
+
+        # Inventory cannot self-approve adjustment
+        self.assertEqual(
+            c.post(reverse('inventory:adjustment_review', args=[adj_id]), data=json.dumps({'decision': 'approve'}), content_type='application/json', HTTP_X_REQUESTED_WITH='XMLHttpRequest').status_code,
+            403,
+        )
+
+        # Top Management approves -> stock jumps from 2 to 5 & immutable StockMovement created
+        c.force_login(self.u_mgt)
+        resp = c.post(
+            reverse('inventory:adjustment_review', args=[adj_id]),
+            data=json.dumps({'decision': 'approve', 'review_notes': 'Verified'}),
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.current_stock, 5)
+        self.assertEqual(StockAdjustment.objects.get(id=adj_id).status, StockAdjustment.Status.APPROVED)
+
+        # 3. Serial Number & Warranty Registration + Update
+        c.force_login(self.u_inv)
+        resp = c.post(
+            reverse('inventory:unit_register'),
+            data=json.dumps({'item_id': self.item.id, 'supplier_id': self.sup_a.id, 'serial_numbers': 'SN-001\nSN-002', 'warranty_months': 24}),
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(ApplianceUnit.objects.count(), 2)
+        unit = ApplianceUnit.objects.get(serial_number='SN-001')
+        self.assertTrue(unit.is_under_warranty)
+        self.assertEqual(
+            c.post(reverse('inventory:unit_update', args=[unit.id]), data=json.dumps({'status': 'sold', 'customer_or_recipient': 'Ana Cruz'}), content_type='application/json').status_code,
+            200,
+        )
+
+        # 4. RFQ & PO Email Dispatch + 3-Way Matching Supplier Invoice & Payment
+        pr = PurchaseRequisition.objects.create(code='PR-TEST-99', title='Email & Invoice Test', requested_by=self.u_inv)
+        req_item = pr.items.create(inventory_item=self.item, item_name=self.item.name, quantity=2)
+        cb = CanvassBatch.objects.create(code='RFQ-TEST-99', requisition=pr, created_by=self.u_pur)
+        cb.invited_suppliers.add(self.sup_a)
+
+        c.force_login(self.u_pur)
+        mail.outbox.clear()
+        resp = c.post(reverse('purchasing:canvass_email_suppliers', args=[cb.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+
+        po = PurchaseOrder.objects.create(
+            code='PO-TEST-99', canvass_batch=cb, requisition=pr, supplier=self.sup_a,
+            status=PurchaseOrder.Status.COMPLETED, approved_by=self.u_mgt,
+        )
+        po.items.create(requisition_item=req_item, inventory_item=self.item, item_name=self.item.name, quantity_ordered=2, quantity_received=2, unit_price=Decimal('30000.00'))
+
+        resp = c.post(reverse('purchasing:po_email_supplier', args=[po.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(mail.outbox), 2)
+
+        # Record Supplier Invoice matching exact received value (2 x 30,000 = 60,000 -> 3-Way Matched!)
+        resp = c.post(
+            reverse('purchasing:invoice_create'),
+            data={'purchase_order_id': po.id, 'invoice_number': 'SI-TEST-01', 'invoice_amount': '60000.00', 'invoice_date': '2026-12-27'},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['match_status'], SupplierInvoice.MatchStatus.MATCHED)
+        inv_id = resp.json()['id']
+
+        # Top Management records full payment -> PAID
+        c.force_login(self.u_mgt)
+        resp = c.post(
+            reverse('purchasing:invoice_pay', args=[inv_id]),
+            data=json.dumps({'amount_paid': '60000.00', 'payment_reference': 'BDO-99102'}),
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(SupplierInvoice.objects.get(id=inv_id).payment_status, SupplierInvoice.PaymentStatus.PAID)

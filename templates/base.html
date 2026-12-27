@@ -26,14 +26,14 @@
       }"
       @erp-toast.window="addToast($event.detail)">
 
-  <div class="min-h-full flex">
+  <div class="h-screen overflow-hidden flex print:h-auto print:overflow-visible">
     <!-- Mobile backdrop -->
     <div x-show="sidebarOpen" x-cloak @click="sidebarOpen = false"
          class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs lg:hidden no-print"></div>
 
-    <!-- Unified Role-Aware Sidebar -->
+    <!-- Unified Role-Aware Sidebar (Fixed Height, Never Scrolls With Main Content) -->
     <aside :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
-           class="fixed inset-y-0 left-0 z-50 w-64 bg-maroon-900 text-white flex flex-col transition-transform duration-200 ease-out lg:static lg:inset-auto no-print">
+           class="fixed inset-y-0 left-0 z-50 w-64 h-screen shrink-0 bg-maroon-900 text-white flex flex-col transition-transform duration-200 ease-out lg:static lg:inset-auto no-print">
       <!-- Brand Header -->
       <div class="flex items-center gap-3 px-5 py-4 border-b border-white/10">
         <img src="{% static 'images/cebu_app.jpg' %}" alt="CebApp Center"
@@ -45,7 +45,7 @@
       </div>
 
       <!-- Navigation Links -->
-      <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-6 text-sm">
+      <nav class="flex-1 overflow-y-auto no-scrollbar px-3 py-4 space-y-5 text-sm">
         <!-- Main -->
         <div>
           <p class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-maroon-300/80">Overview</p>
@@ -87,6 +87,21 @@
               Archived Items
             </a>
             {% endif %}
+            <a href="{% url 'inventory:adjustment_list' %}"
+               class="flex items-center justify-between px-3 py-2 rounded-lg transition {% if request.resolver_match.url_name == 'adjustment_list' %}bg-white/15 text-white font-semibold{% else %}text-maroon-100 hover:bg-white/10{% endif %}">
+              <span class="flex items-center gap-3">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+                Stock Adjustments
+              </span>
+              {% if nav_counts.pending_adjustments %}
+                <span class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-400 text-slate-900">{{ nav_counts.pending_adjustments }}</span>
+              {% endif %}
+            </a>
+            <a href="{% url 'inventory:unit_list' %}"
+               class="flex items-center gap-3 px-3 py-2 rounded-lg transition {% if request.resolver_match.url_name == 'unit_list' %}bg-white/15 text-white font-semibold{% else %}text-maroon-100 hover:bg-white/10{% endif %}">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+              Serial &amp; Warranty
+            </a>
             <a href="{% url 'inventory:reports' %}"
                class="flex items-center gap-3 px-3 py-2 rounded-lg transition {% if request.resolver_match.url_name == 'reports' %}bg-white/15 text-white font-semibold{% else %}text-maroon-100 hover:bg-white/10{% endif %}">
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -149,6 +164,19 @@
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
               Purchase Orders
             </a>
+
+            {% if user.role == 'purchasing' or user.role == 'top_management' or user.role == 'super_admin' %}
+            <a href="{% url 'purchasing:invoice_list' %}"
+               class="flex items-center justify-between px-3 py-2 rounded-lg transition {% if request.resolver_match.url_name == 'invoice_list' %}bg-white/15 text-white font-semibold{% else %}text-maroon-100 hover:bg-white/10{% endif %}">
+              <span class="flex items-center gap-3">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z"/></svg>
+                Supplier Invoices
+              </span>
+              {% if nav_counts.unpaid_invoices %}
+                <span class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-400 text-slate-900">{{ nav_counts.unpaid_invoices }}</span>
+              {% endif %}
+            </a>
+            {% endif %}
 
             {% if user.role == 'purchasing' or user.role == 'super_admin' %}
             <a href="{% url 'purchasing:supplier_list' %}"
@@ -225,10 +253,10 @@
       </div>
     </aside>
 
-    <!-- Main Workspace -->
-    <div class="flex-1 flex flex-col min-w-0">
-      <!-- Top Bar -->
-      <header class="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 no-print">
+    <!-- Main Workspace (Independently Scrollable Right Pane) -->
+    <div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden print:h-auto print:overflow-visible">
+      <!-- Top Bar (Pinned) -->
+      <header class="shrink-0 z-30 h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 no-print">
         <div class="flex items-center gap-3 min-w-0">
           <button @click="sidebarOpen = true" type="button"
                   class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100">
@@ -293,26 +321,29 @@
         </div>
       </header>
 
-      <!-- Django Flash Messages -->
-      {% if messages %}
-        <div class="px-4 sm:px-6 pt-4 space-y-2 no-print">
-          {% for message in messages %}
-            <div x-data="{ show: true }" x-show="show" x-transition
-                 class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-medium border
-                 {% if 'error' in message.tags %}bg-rose-50 border-rose-200 text-rose-800
-                 {% elif 'warning' in message.tags %}bg-amber-50 border-amber-200 text-amber-800
-                 {% else %}bg-emerald-50 border-emerald-200 text-emerald-800{% endif %}">
-              <span>{{ message }}</span>
-              <button @click="show = false" type="button" class="opacity-60 hover:opacity-100">&times;</button>
-            </div>
-          {% endfor %}
-        </div>
-      {% endif %}
+      <!-- Scrollable Content Container -->
+      <div class="flex-1 overflow-y-auto print:overflow-visible">
+        <!-- Django Flash Messages -->
+        {% if messages %}
+          <div class="px-4 sm:px-6 pt-4 space-y-2 no-print">
+            {% for message in messages %}
+              <div x-data="{ show: true }" x-show="show" x-transition
+                   class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-medium border
+                   {% if 'error' in message.tags %}bg-rose-50 border-rose-200 text-rose-800
+                   {% elif 'warning' in message.tags %}bg-amber-50 border-amber-200 text-amber-800
+                   {% else %}bg-emerald-50 border-emerald-200 text-emerald-800{% endif %}">
+                <span>{{ message }}</span>
+                <button @click="show = false" type="button" class="opacity-60 hover:opacity-100">&times;</button>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
 
-      <!-- Page Body -->
-      <main class="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
-        {% block content %}{% endblock %}
-      </main>
+        <!-- Page Body -->
+        <main class="p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
+          {% block content %}{% endblock %}
+        </main>
+      </div>
     </div>
   </div>
 

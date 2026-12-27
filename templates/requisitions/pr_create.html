@@ -4,66 +4,72 @@
 {% block page_subtitle %}<p class="text-xs text-slate-500">Request appliance restocking or new SKUs directly from Purchasing</p>{% endblock %}
 
 {% block content %}
-<div x-data="{
-  catalog: {{ catalog_json|safe }},
-  title: 'Appliance Stock Replenishment',
-  priority: 'normal',
-  needed_by_date: '',
-  remarks: '',
-  selectedCatalogId: '',
-  items: {{ prefill_json|safe }},
-  saving: false,
+<script>
+function prCreatePage() {
+  return {
+    catalog: {{ catalog_json|safe }},
+    title: 'Appliance Stock Replenishment',
+    priority: 'normal',
+    needed_by_date: '',
+    remarks: '',
+    selectedCatalogId: '',
+    items: {{ prefill_json|safe }},
+    saving: false,
 
-  addFromCatalog() {
-    const found = this.catalog.find(i => String(i.id) === String(this.selectedCatalogId));
-    if (!found) return;
-    if (this.items.some(x => String(x.inventory_item_id) === String(found.id))) {
-      CebApp.toast('Item is already in your requisition list.', 'warning');
-      return;
-    }
-    this.items.push({
-      inventory_item_id: found.id,
-      category_id: found.category_id,
-      item_name: found.name,
-      brand: found.brand,
-      model_number: found.model_number,
-      unit_of_measure: found.unit_of_measure,
-      quantity: found.suggested_qty || 5,
-      specifications: `Current stock: ${found.current_stock} (Reorder level: ${found.reorder_level})`
-    });
-    this.selectedCatalogId = '';
-  },
-
-  addCustomRow() {
-    this.items.push({
-      inventory_item_id: null,
-      category_id: '',
-      item_name: '',
-      brand: '',
-      model_number: '',
-      unit_of_measure: 'unit',
-      quantity: 5,
-      specifications: ''
-    });
-  },
-
-  removeRow(idx) {
-    this.items.splice(idx, 1);
-  },
-
-  async submitPR() {
-    if (!this.items.length) { CebApp.toast('Add at least one item.', 'error'); return; }
-    this.saving = true;
-    try {
-      const res = await CebApp.request('{% url 'requisitions:create_api' %}', {
-        body: { title: this.title, priority: this.priority, needed_by_date: this.needed_by_date, remarks: this.remarks, items: this.items }
+    addFromCatalog() {
+      const found = this.catalog.find(i => String(i.id) === String(this.selectedCatalogId));
+      if (!found) return;
+      if (this.items.some(x => String(x.inventory_item_id) === String(found.id))) {
+        CebApp.toast('Item is already in your requisition list.', 'warning');
+        return;
+      }
+      this.items.push({
+        inventory_item_id: found.id,
+        category_id: found.category_id,
+        item_name: found.name,
+        brand: found.brand,
+        model_number: found.model_number,
+        unit_of_measure: found.unit_of_measure,
+        quantity: found.suggested_qty || 5,
+        specifications: `Current stock: ${found.current_stock} (Reorder level: ${found.reorder_level})`
       });
-      CebApp.toast(res.message);
-      setTimeout(() => { window.location.href = `/requisitions/${res.id}/`; }, 600);
-    } catch (e) { CebApp.toast(e.message, 'error'); }
-    finally { this.saving = false; }
-  }
-}" class="space-y-6 max-w-6xl">
+      this.selectedCatalogId = '';
+    },
+
+    addCustomRow() {
+      this.items.push({
+        inventory_item_id: null,
+        category_id: '',
+        item_name: '',
+        brand: '',
+        model_number: '',
+        unit_of_measure: 'unit',
+        quantity: 5,
+        specifications: ''
+      });
+    },
+
+    removeRow(idx) {
+      this.items.splice(idx, 1);
+    },
+
+    async submitPR() {
+      if (!this.items.length) { CebApp.toast('Add at least one item.', 'error'); return; }
+      this.saving = true;
+      try {
+        const res = await CebApp.request('{% url 'requisitions:create_api' %}', {
+          body: { title: this.title, priority: this.priority, needed_by_date: this.needed_by_date, remarks: this.remarks, items: this.items }
+        });
+        CebApp.toast(res.message);
+        setTimeout(() => { window.location.href = `/requisitions/${res.id}/`; }, 600);
+      } catch (e) { CebApp.toast(e.message, 'error'); }
+      finally { this.saving = false; }
+    }
+  };
+}
+</script>
+
+<div x-data="prCreatePage()" class="space-y-6 max-w-6xl">
 
   <!-- Header Details -->
   <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs grid sm:grid-cols-3 gap-4">

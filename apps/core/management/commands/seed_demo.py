@@ -11,7 +11,7 @@ from django.utils import timezone
 from apps.accounts.models import Department, User
 from apps.core.models import Notification, SystemActionLog
 from apps.core.services import log_action, notify_role
-from apps.inventory.models import InventoryItem, ItemCategory, StockMovement
+from apps.inventory.models import ApplianceUnit, InventoryItem, ItemCategory, StockAdjustment, StockMovement
 from apps.purchasing.models import (
     CanvassBatch,
     CanvassQuote,
@@ -19,6 +19,7 @@ from apps.purchasing.models import (
     PurchaseOrderItem,
     Supplier,
     SupplierCategory,
+    SupplierInvoice,
 )
 from apps.receiving.models import Delivery, DeliveryItem, GoodsReceivedNote, ReturnCase, ReturnItem
 from apps.requisitions.models import ItemRequest, ItemRequestLine, PurchaseRequisition, PurchaseRequisitionItem
@@ -353,6 +354,62 @@ class Command(BaseCommand):
                     quantity_requested=1,
                     notes='Out of stock (0) — ready for Inventory to Convert to PR.',
                 )
+
+        # 6. Seed Cycle Count Adjustment, Serial/Warranty Units, and 3-Way Matched Supplier Invoice
+        today = timezone.localdate()
+        inv_user = users[User.Role.INVENTORY]
+        purch_user = users[User.Role.PURCHASING]
+        if not StockAdjustment.objects.exists():
+            tv_item = item_map.get('2025-50-INV-06')
+            if tv_item:
+                StockAdjustment.objects.create(
+                    code='ADJ-20261227-0001',
+                    item=tv_item,
+                    system_qty=tv_item.current_stock,
+                    counted_qty=max(0, tv_item.current_stock - 1),
+                    variance=-1,
+                    reason=StockAdjustment.Reason.CYCLE_COUNT,
+                    notes='Year-end physical warehouse audit found 1 display unit with cracked screen.',
+                    status=StockAdjustment.Status.PENDING,
+                    submitted_by=inv_user,
+                )
+
+        if not ApplianceUnit.objects.exists():
+            ac_item = item_map.get('2025-50-INV-04')
+            mw_item = item_map.get('2025-49-INV-01')
+            sup_pana = sup_map.get('Panasonic Appliance Solutions')
+            grn_mw = GoodsReceivedNote.objects.first()
+            unit_rows = []
+            if ac_item:
+                unit_rows.extend([
+                    ApplianceUnit(serial_number='PANA-AC-2026-001', item=ac_item, supplier=sup_pana, received_date=today - timedelta(days=20), warranty_months=24, warranty_expiry_date=today + timedelta(days=700), status=ApplianceUnit.Status.IN_STOCK, registered_by=inv_user),
+                    ApplianceUnit(serial_number='PANA-AC-2026-002', item=ac_item, supplier=sup_pana, received_date=today - timedelta(days=45), warranty_months=24, warranty_expiry_date=today + timedelta(days=675), status=ApplianceUnit.Status.SOLD, customer_or_recipient='Carlos Reyes (SI #8812)', registered_by=inv_user),
+                ])
+            if mw_item:
+                unit_rows.extend([
+                    ApplianceUnit(serial_number='PANA-MW-2026-101', item=mw_item, supplier=sup_pana, grn=grn_mw, received_date=today - timedelta(days=8), warranty_months=12, warranty_expiry_date=today + timedelta(days=352), status=ApplianceUnit.Status.IN_STOCK, registered_by=inv_user),
+                    ApplianceUnit(serial_number='PANA-MW-2026-102', item=mw_item, supplier=sup_pana, grn=grn_mw, received_date=today - timedelta(days=8), warranty_months=12, warranty_expiry_date=today + timedelta(days=352), status=ApplianceUnit.Status.IN_STOCK, registered_by=inv_user),
+                ])
+            if unit_rows:
+                ApplianceUnit.objects.bulk_create(unit_rows)
+
+        if not SupplierInvoice.objects.exists():
+            po_partial = PurchaseOrder.objects.filter(code='PO-20261216-0001').first()
+            if po_partial:
+                grn_mw = GoodsReceivedNote.objects.filter(delivery__purchase_order=po_partial).first()
+                inv = SupplierInvoice(
+                    invoice_number='PANA-INV-2026-4410',
+                    purchase_order=po_partial,
+                    supplier=po_partial.supplier,
+                    grn=grn_mw,
+                    invoice_amount=Decimal('9800.00'),  # Exact match for 4 accepted x ₱2,450!
+                    invoice_date=today - timedelta(days=5),
+                    due_date=today + timedelta(days=25),
+                    notes='Billed for 4 accepted units (Net 30 terms).',
+                    recorded_by=purch_user,
+                )
+                inv.evaluate_three_way_match()
+                inv.save()
 
         self.stdout.write(self.style.SUCCESS(
             f'Done! Seeded {ItemCategory.objects.count()} categories, {Supplier.objects.count()} suppliers, '

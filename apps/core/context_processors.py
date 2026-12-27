@@ -7,8 +7,8 @@ def erp_globals(request):
     if not request.user.is_authenticated:
         return {}
 
-    from apps.inventory.models import InventoryItem
-    from apps.purchasing.models import CanvassBatch, PurchaseOrder
+    from apps.inventory.models import InventoryItem, StockAdjustment
+    from apps.purchasing.models import CanvassBatch, PurchaseOrder, SupplierInvoice
     from apps.receiving.models import ReturnCase
     from apps.requisitions.models import ItemRequest, PurchaseRequisition
 
@@ -18,6 +18,9 @@ def erp_globals(request):
     nav_counts = {
         'low_stock': InventoryItem.objects.filter(
             is_active=True, current_stock__lte=F('reorder_level')
+        ).count(),
+        'pending_adjustments': StockAdjustment.objects.filter(
+            status=StockAdjustment.Status.PENDING
         ).count(),
         'pending_item_requests': ItemRequest.objects.filter(
             status__in=[ItemRequest.Status.PENDING, ItemRequest.Status.PARTIALLY_ISSUED]
@@ -30,6 +33,9 @@ def erp_globals(request):
         ).count(),
         'pending_approvals': CanvassBatch.objects.filter(
             status=CanvassBatch.Status.PENDING_APPROVAL
+        ).count(),
+        'unpaid_invoices': SupplierInvoice.objects.exclude(
+            payment_status=SupplierInvoice.PaymentStatus.PAID
         ).count(),
         'in_transit_pos': PurchaseOrder.objects.filter(
             status__in=[

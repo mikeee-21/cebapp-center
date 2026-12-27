@@ -8,7 +8,11 @@
 <div class="max-w-4xl space-y-5">
   <div class="flex justify-between items-center no-print">
     <a href="{% url 'receiving:grn_list' %}" class="text-xs font-semibold text-slate-600 hover:text-slate-900">&larr; Back to GRN List</a>
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+      {% if user.role == 'inventory' %}
+        <a href="{% url 'inventory:unit_list' %}?grn={{ grn.id }}"
+           class="px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-900 text-xs font-semibold hover:bg-emerald-100">Register Serial #s</a>
+      {% endif %}
       {% if grn.delivery.dr_document %}
         <a href="{{ grn.delivery.dr_document.url }}" target="_blank"
            class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">View Attached Supplier DR</a>

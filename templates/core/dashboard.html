@@ -64,6 +64,33 @@
     </div>
   </div>
 
+  <!-- Interactive Analytics Charts (Chart.js) -->
+  <div class="grid lg:grid-cols-3 gap-5">
+    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold text-slate-900">Top Suppliers by PO Spend</h3>
+        <span class="text-[11px] text-slate-400">PHP (₱)</span>
+      </div>
+      <div class="h-52"><canvas id="supplierSpendChart"></canvas></div>
+    </div>
+
+    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold text-slate-900">Stock-In vs. Stock-Out</h3>
+        <span class="text-[11px] text-slate-400">Units</span>
+      </div>
+      <div class="h-52"><canvas id="stockMovementChart"></canvas></div>
+    </div>
+
+    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold text-slate-900">Inventory Value by Category</h3>
+        <span class="text-[11px] text-slate-400">Cost Value</span>
+      </div>
+      <div class="h-52"><canvas id="categoryValueChart"></canvas></div>
+    </div>
+  </div>
+
   <!-- Two-Column Workspace Panels -->
   <div class="grid lg:grid-cols-12 gap-6">
     <!-- Left Column (7 cols) -->
@@ -191,4 +218,52 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+  (function () {
+    const data = {{ charts_json|safe }};
+    const commonOpts = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } };
+
+    new Chart(document.getElementById('supplierSpendChart'), {
+      type: 'bar',
+      data: {
+        labels: data.supplier_labels.length ? data.supplier_labels : ['No POs yet'],
+        datasets: [{
+          data: data.supplier_values.length ? data.supplier_values : [0],
+          backgroundColor: '#640018',
+          borderRadius: 6
+        }]
+      },
+      options: { ...commonOpts, indexAxis: 'y', scales: { x: { beginAtZero: true } } }
+    });
+
+    new Chart(document.getElementById('stockMovementChart'), {
+      type: 'bar',
+      data: {
+        labels: data.movement_labels.length ? data.movement_labels : ['Current'],
+        datasets: [
+          { label: 'Stock In', data: data.movement_in.length ? data.movement_in : [0], backgroundColor: '#059669', borderRadius: 6 },
+          { label: 'Stock Out', data: data.movement_out.length ? data.movement_out : [0], backgroundColor: '#e11d48', borderRadius: 6 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } }, scales: { y: { beginAtZero: true } } }
+    });
+
+    new Chart(document.getElementById('categoryValueChart'), {
+      type: 'doughnut',
+      data: {
+        labels: data.category_labels.length ? data.category_labels : ['No Stock'],
+        datasets: [{
+          data: data.category_values.length ? data.category_values : [1],
+          backgroundColor: ['#640018', '#a81945', '#0284c7', '#059669', '#d97706', '#64748b'],
+          borderWidth: 0
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 11 } } } } }
+    });
+  })();
+</script>
 {% endblock %}

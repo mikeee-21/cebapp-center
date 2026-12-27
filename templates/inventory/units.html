@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Serial & Warranty Registry{% endblock %}
+{% block page_title %}Appliance Serial Number &amp; Warranty Registry{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Track individual appliance serial numbers, supplier warranty expirations, and warranty claims</p>{% endblock %}
+
+{% block content %}
+<div class="space-y-6" x-data="{
+  regModal: false,
+  saving: false,
+  form: { item_id: '', supplier_id: '', grn_id: '{{ prefill_grn_id|default:'' }}', serial_numbers: '', warranty_months: 12, received_date: '{{ today_iso }}', notes: '' },
+
+  async registerUnits() {
+    if (!this.form.item_id || !this.form.serial_numbers.trim()) {
+      CebApp.toast('Select an item and enter at least one serial number.', 'error');
+      return;
+    }
+    this.saving = true;
+    try {
+      const res = await CebApp.request('{% url 'inventory:unit_register' %}', { body: this.form });
+      CebApp.toast(res.message);
+      setTimeout(() => location.reload(), 600);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+    finally { this.saving = false; }
+  },
+
+  async updateUnit(id, status, recipient) {
+    try {
+      const res = await CebApp.request(`/inventory/units/${id}/update/`, { body: { status, customer_or_recipient: recipient } });
+      CebApp.toast(res.message);
+      setTimeout(() => location.reload(), 450);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+  }
+}">
+
+  <!-- KPI Row -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Tracked Units</p>
+      <p class="text-2xl font-extrabold text-slate-900 mt-1">{{ stats.total }}</p>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">In Warehouse</p>
+      <p class="text-2xl font-extrabold text-emerald-700 mt-1">{{ stats.in_stock }}</p>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Active Warranty</p>
+      <p class="text-2xl font-extrabold text-sky-700 mt-1">{{ stats.under_warranty }}</p>
+    </div>
+    <div class="bg-white border border-amber-200 bg-amber-50/40 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-amber-800">Warranty Claims</p>
+      <p class="text-2xl font-extrabold text-amber-900 mt-1">{{ stats.claims }}</p>
+    </div>
+  </div>
+
+  <!-- Filters + Table -->
+  <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <form method="get" class="flex flex-wrap items-center gap-2">
+        <input name="q" value="{{ q }}" placeholder="Search serial #, appliance, customer..."
+               class="rounded-xl border border-slate-300 px-3 py-2 text-sm w-64">
+        <select name="status" onchange="this.form.submit()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          <option value="">All Statuses</option>
+          {% for code, label in status_choices %}
+            <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold cursor-pointer">Search</button>
+      </form>
+
+      {% if user.role == 'inventory' %}
+        <button @click="regModal = true" type="button"
+                class="px-4 py-2 rounded-xl bg-maroon-900 hover:bg-maroon-800 text-white text-sm font-semibold cursor-pointer whitespace-nowrap">
+          + Register Serial Number(s)
+        </button>
+      {% endif %}
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-5 py-3 whitespace-nowrap">Serial Number</th>
+            <th class="px-5 py-3">Appliance &amp; Source</th>
+            <th class="px-4 py-3 whitespace-nowrap">Warranty</th>
+            <th class="px-4 py-3 whitespace-nowrap">Status</th>
+            <th class="px-5 py-3 text-right whitespace-nowrap">Customer / Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for u in units %}
+          <tr x-data="{ st: '{{ u.status }}', cust: '{{ u.customer_or_recipient|escapejs }}' }" class="hover:bg-slate-50/70">
+            <td class="px-5 py-3.5 font-mono text-xs font-bold text-maroon-900 whitespace-nowrap">{{ u.serial_number }}</td>
+            <td class="px-5 py-3.5">
+              <p class="font-semibold text-slate-900">{{ u.item.name }} <span class="text-xs font-normal text-slate-500">({{ u.item.brand }} {{ u.item.model_number }})</span></p>
+              <p class="text-xs text-slate-400">
+                {% if u.supplier %}{{ u.supplier.name }}{% endif %}{% if u.grn %} &middot; {{ u.grn.code }}{% endif %}
+              </p>
+            </td>
+            <td class="px-4 py-3.5 text-xs whitespace-nowrap">
+              {% if u.warranty_expiry_date %}
+                <p class="font-semibold {% if u.is_under_warranty %}text-emerald-700{% else %}text-slate-400{% endif %}">
+                  {% if u.is_under_warranty %}Valid until{% else %}Expired{% endif %} {{ u.warranty_expiry_date|date:"M d, Y" }}
+                </p>
+                <p class="text-slate-400">{{ u.warranty_months }} mos</p>
+              {% else %}
+                <span class="text-slate-400">—</span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3.5 whitespace-nowrap">
+              <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap
+                {% if u.status == 'in_stock' %}bg-emerald-100 text-emerald-800
+                {% elif u.status == 'sold' %}bg-sky-100 text-sky-800
+                {% elif u.status == 'warranty_claim' %}bg-amber-100 text-amber-800
+                {% elif u.status == 'defective_return' %}bg-rose-100 text-rose-800
+                {% else %}bg-slate-100 text-slate-700{% endif %}">
+                {{ u.get_status_display }}
+              </span>
+            </td>
+            <td class="px-5 py-3.5 text-right whitespace-nowrap">
+              {% if user.role == 'inventory' %}
+                <div class="inline-flex items-center gap-1.5">
+                  <select x-model="st" class="rounded-lg border border-slate-300 px-2 py-1 text-xs">
+                    {% for code, label in status_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                  </select>
+                  <input x-model="cust" placeholder="Customer / Ref" class="rounded-lg border border-slate-300 px-2 py-1 text-xs w-36">
+                  <button @click="updateUnit({{ u.id }}, st, cust)" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer">Save</button>
+                </div>
+              {% else %}
+                <span class="text-xs text-slate-600">{{ u.customer_or_recipient|default:"—" }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="px-5 py-12 text-center text-slate-400">No appliance serial numbers registered yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Register Modal -->
+  <div x-show="regModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="regModal = false" class="bg-white rounded-2xl max-w-lg w-full shadow-xl overflow-hidden">
+      <div class="px-6 py-4 bg-maroon-900 text-white flex items-center justify-between">
+        <h3 class="font-bold">Register Appliance Serial Number(s)</h3>
+        <button @click="regModal = false" class="text-white/70 hover:text-white">&times;</button>
+      </div>
+      <form @submit.prevent="registerUnits" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Appliance SKU *</label>
+          <select x-model="form.item_id" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            <option value="">Select appliance...</option>
+            {% for i in items %}<option value="{{ i.id }}">{{ i.sku }} — {{ i.name }} ({{ i.brand }} {{ i.model_number }})</option>{% endfor %}
+          </select>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Supplier</label>
+            <select x-model="form.supplier_id" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="">Optional...</option>
+              {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Linked GRN</label>
+            <select x-model="form.grn_id" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="">Optional...</option>
+              {% for g in grns %}<option value="{{ g.id }}">{{ g.code }} ({{ g.delivery.purchase_order.code }})</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Received Date</label>
+            <input x-model="form.received_date" type="date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Warranty (Months)</label>
+            <input x-model.number="form.warranty_months" type="number" min="0" max="120" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Serial Number(s) * (one per line or comma-separated)</label>
+          <textarea x-model="form.serial_numbers" rows="3" required placeholder="SN-PANA-2026-001&#10;SN-PANA-2026-002"
+                    class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono"></textarea>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="regModal = false" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Cancel</button>
+          <button type="submit" :disabled="saving" class="px-4 py-2 rounded-xl bg-maroon-900 text-white text-sm font-semibold cursor-pointer">Register Units</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

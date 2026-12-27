@@ -52,6 +52,15 @@
       setTimeout(() => location.reload(), 550);
     } catch (e) { CebApp.toast(e.message, 'error'); }
     finally { this.saving = false; }
+  },
+
+  async emailSuppliers() {
+    this.saving = true;
+    try {
+      const res = await CebApp.request('{% url 'purchasing:canvass_email_suppliers' batch.id %}');
+      CebApp.toast(res.message);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+    finally { this.saving = false; }
   }
 }" class="space-y-6">
 
@@ -81,6 +90,12 @@
               class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 cursor-pointer">
         + Add Supplier
       </button>
+      {% if invited_suppliers %}
+      <button @click="emailSuppliers()" :disabled="saving" type="button"
+              class="px-3.5 py-2 rounded-xl border border-sky-300 bg-sky-50 text-sky-900 text-sm font-semibold hover:bg-sky-100 cursor-pointer">
+        Email RFQ to Suppliers
+      </button>
+      {% endif %}
       <button @click="submitToManagement()" :disabled="saving" type="button"
               class="px-4 py-2 rounded-xl bg-maroon-900 hover:bg-maroon-800 text-white text-sm font-semibold cursor-pointer">
         Submit for Management Approval &rarr;

@@ -1,6 +1,14 @@
 from django.contrib import admin
 
-from .models import CanvassBatch, CanvassQuote, PurchaseOrder, PurchaseOrderItem, Supplier, SupplierCategory
+from .models import (
+    CanvassBatch,
+    CanvassQuote,
+    PurchaseOrder,
+    PurchaseOrderItem,
+    Supplier,
+    SupplierCategory,
+    SupplierInvoice,
+)
 
 
 @admin.register(Supplier)
@@ -36,3 +44,10 @@ class PurchaseOrderAdmin(admin.ModelAdmin):
     list_display = ('code', 'supplier', 'requisition', 'status', 'expected_delivery_date', 'created_at')
     list_filter = ('status', 'supplier')
     inlines = [PurchaseOrderItemInline]
+
+
+@admin.register(SupplierInvoice)
+class SupplierInvoiceAdmin(admin.ModelAdmin):
+    list_display = ('invoice_number', 'supplier', 'purchase_order', 'invoice_amount', 'received_amount', 'match_status', 'payment_status', 'due_date')
+    list_filter = ('match_status', 'payment_status')
+    search_fields = ('invoice_number', 'purchase_order__code', 'supplier__name')

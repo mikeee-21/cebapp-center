@@ -6,8 +6,16 @@
 
 {% block content %}
 <div class="space-y-6">
-  <div class="flex justify-end no-print">
-    <button onclick="window.print()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+  <div class="flex flex-wrap justify-end gap-2 no-print">
+    <a href="{% url 'inventory:export_valuation_csv' %}"
+       class="px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-900 text-xs sm:text-sm font-semibold hover:bg-emerald-100">
+      Export Valuation CSV
+    </a>
+    <a href="{% url 'inventory:export_movements_csv' %}"
+       class="px-3.5 py-2 rounded-xl border border-sky-300 bg-sky-50 text-sky-900 text-xs sm:text-sm font-semibold hover:bg-sky-100">
+      Export Stock Ledger CSV
+    </a>
+    <button onclick="window.print()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
       Print Report
     </button>
   </div>

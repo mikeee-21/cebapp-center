@@ -139,3 +139,106 @@ class StockMovement(models.Model):
 
     def __str__(self):
         return f"{self.reference_code} | {self.item.sku} (+{self.qty_in}/-{self.qty_out})"
+
+
+class StockAdjustment(models.Model):
+    """Physical cycle-count / stock variance request requiring Top Management approval."""
+
+    class Reason(models.TextChoices):
+        CYCLE_COUNT = 'cycle_count', 'Physical Cycle Count Variance'
+        DAMAGED = 'damaged', 'Damaged / Obsolete Write-Off'
+        SHRINKAGE = 'shrinkage', 'Missing / Shrinkage'
+        FOUND_STOCK = 'found_stock', 'Unrecorded / Found Stock'
+        DATA_CORRECTION = 'data_correction', 'Opening / Clerical Correction'
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending Management Approval'
+        APPROVED = 'approved', 'Approved & Applied'
+        REJECTED = 'rejected', 'Rejected'
+
+    code = models.CharField(max_length=40, unique=True)
+    item = models.ForeignKey(InventoryItem, on_delete=models.CASCADE, related_name='adjustments')
+    system_qty = models.PositiveIntegerField()
+    counted_qty = models.PositiveIntegerField()
+    variance = models.IntegerField(help_text='counted_qty - system_qty')
+    reason = models.CharField(max_length=30, choices=Reason.choices, default=Reason.CYCLE_COUNT)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='stock_adjustments_submitted',
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='stock_adjustments_reviewed',
+    )
+    review_notes = models.TextField(blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        sign = '+' if self.variance > 0 else ''
+        return f"{self.code} | {self.item.sku} ({sign}{self.variance})"
+
+
+class ApplianceUnit(models.Model):
+    """Per-unit serial number & supplier warranty registry for big-ticket appliances."""
+
+    class Status(models.TextChoices):
+        IN_STOCK = 'in_stock', 'In Warehouse Stock'
+        SOLD = 'sold', 'Sold to Customer'
+        ISSUED_INTERNAL = 'issued_internal', 'Issued Internally'
+        DEFECTIVE_RETURN = 'defective_return', 'Defective / Returned'
+        WARRANTY_CLAIM = 'warranty_claim', 'Under Warranty Claim'
+
+    serial_number = models.CharField(max_length=120, unique=True)
+    item = models.ForeignKey(InventoryItem, on_delete=models.CASCADE, related_name='units')
+    supplier = models.ForeignKey(
+        'purchasing.Supplier',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='appliance_units',
+    )
+    grn = models.ForeignKey(
+        'receiving.GoodsReceivedNote',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='appliance_units',
+    )
+    received_date = models.DateField(null=True, blank=True)
+    warranty_months = models.PositiveIntegerField(default=12)
+    warranty_expiry_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=25, choices=Status.choices, default=Status.IN_STOCK)
+    customer_or_recipient = models.CharField(max_length=200, blank=True)
+    notes = models.TextField(blank=True)
+    registered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='units_registered',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    @property
+    def is_under_warranty(self):
+        from django.utils import timezone
+        return bool(self.warranty_expiry_date and self.warranty_expiry_date >= timezone.localdate())
+
+    def __str__(self):
+        return f"{self.serial_number} ({self.item.name})"

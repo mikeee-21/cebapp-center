@@ -18,16 +18,30 @@
       setTimeout(() => location.reload(), 500);
     } catch (e) { CebApp.toast(e.message, 'error'); }
     finally { this.working = false; }
+  },
+  async emailSupplier() {
+    this.working = true;
+    try {
+      const res = await CebApp.request('{% url 'purchasing:po_email_supplier' po.id %}');
+      CebApp.toast(res.message);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+    finally { this.working = false; }
   }
 }" class="space-y-6 max-w-5xl">
 
   <!-- Action Toolbar -->
   <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 no-print">
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <button onclick="window.print()" type="button"
               class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
         Print / Save PDF
       </button>
+      {% if user.role == 'purchasing' %}
+        <button @click="emailSupplier()" :disabled="working" type="button"
+                class="px-3.5 py-2 rounded-xl border border-sky-300 bg-sky-50 text-sky-900 text-sm font-semibold hover:bg-sky-100 cursor-pointer">
+          Email PO to Supplier
+        </button>
+      {% endif %}
       {% if user.role == 'inventory' and po.status in 'ordered,in_transit,partially_received' %}
         <a href="{% url 'receiving:inspect_po' po.id %}"
            class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold">

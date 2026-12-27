@@ -4,68 +4,74 @@
 {% block page_subtitle %}<p class="text-xs text-slate-500">Request supplies or appliances from Inventory — stock is only deducted once Inventory physically releases the item</p>{% endblock %}
 
 {% block content %}
-<div x-data="{
-  catalog: {{ catalog_json|safe }},
-  purpose: '',
-  priority: 'normal',
-  remarks: '',
-  selectedCatalogId: '',
-  items: [],
-  saving: false,
+<script>
+function itemRequestCreatePage() {
+  return {
+    catalog: {{ catalog_json|safe }},
+    purpose: '',
+    priority: 'normal',
+    remarks: '',
+    selectedCatalogId: '',
+    items: [],
+    saving: false,
 
-  addFromCatalog() {
-    const found = this.catalog.find(i => String(i.id) === String(this.selectedCatalogId));
-    if (!found) return;
-    if (this.items.some(x => String(x.inventory_item_id) === String(found.id))) {
-      CebApp.toast('Item is already in your request.', 'warning');
-      return;
-    }
-    this.items.push({
-      inventory_item_id: found.id,
-      category_id: found.category_id,
-      item_name: found.name,
-      brand: found.brand,
-      model_number: found.model_number,
-      unit_of_measure: found.unit_of_measure,
-      live_stock: found.current_stock,
-      quantity: 1,
-      notes: ''
-    });
-    this.selectedCatalogId = '';
-  },
-
-  addCustomRow() {
-    this.items.push({
-      inventory_item_id: null,
-      category_id: '',
-      item_name: '',
-      brand: '',
-      model_number: '',
-      unit_of_measure: 'unit',
-      live_stock: 0,
-      quantity: 1,
-      notes: ''
-    });
-  },
-
-  removeRow(idx) {
-    this.items.splice(idx, 1);
-  },
-
-  async submitReq() {
-    if (!this.purpose.trim()) { CebApp.toast('Enter the purpose of this request.', 'error'); return; }
-    if (!this.items.length) { CebApp.toast('Add at least one item.', 'error'); return; }
-    this.saving = true;
-    try {
-      const res = await CebApp.request('{% url 'requisitions:item_request_create_api' %}', {
-        body: { purpose: this.purpose, priority: this.priority, remarks: this.remarks, items: this.items }
+    addFromCatalog() {
+      const found = this.catalog.find(i => String(i.id) === String(this.selectedCatalogId));
+      if (!found) return;
+      if (this.items.some(x => String(x.inventory_item_id) === String(found.id))) {
+        CebApp.toast('Item is already in your request.', 'warning');
+        return;
+      }
+      this.items.push({
+        inventory_item_id: found.id,
+        category_id: found.category_id,
+        item_name: found.name,
+        brand: found.brand,
+        model_number: found.model_number,
+        unit_of_measure: found.unit_of_measure,
+        live_stock: found.current_stock,
+        quantity: 1,
+        notes: ''
       });
-      CebApp.toast(res.message);
-      setTimeout(() => { window.location.href = `/requisitions/internal/${res.id}/`; }, 600);
-    } catch (e) { CebApp.toast(e.message, 'error'); }
-    finally { this.saving = false; }
-  }
-}" class="space-y-6 max-w-5xl">
+      this.selectedCatalogId = '';
+    },
+
+    addCustomRow() {
+      this.items.push({
+        inventory_item_id: null,
+        category_id: '',
+        item_name: '',
+        brand: '',
+        model_number: '',
+        unit_of_measure: 'unit',
+        live_stock: 0,
+        quantity: 1,
+        notes: ''
+      });
+    },
+
+    removeRow(idx) {
+      this.items.splice(idx, 1);
+    },
+
+    async submitReq() {
+      if (!this.purpose.trim()) { CebApp.toast('Enter the purpose of this request.', 'error'); return; }
+      if (!this.items.length) { CebApp.toast('Add at least one item.', 'error'); return; }
+      this.saving = true;
+      try {
+        const res = await CebApp.request('{% url 'requisitions:item_request_create_api' %}', {
+          body: { purpose: this.purpose, priority: this.priority, remarks: this.remarks, items: this.items }
+        });
+        CebApp.toast(res.message);
+        setTimeout(() => { window.location.href = `/requisitions/internal/${res.id}/`; }, 600);
+      } catch (e) { CebApp.toast(e.message, 'error'); }
+      finally { this.saving = false; }
+    }
+  };
+}
+</script>
+
+<div x-data="itemRequestCreatePage()" class="space-y-6 max-w-5xl">
 
   <div class="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-900">
     <strong>How this works:</strong> Submitting a request checks live inventory automatically without deducting stock yet.
