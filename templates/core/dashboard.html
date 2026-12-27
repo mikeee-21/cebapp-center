@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}{{ user.get_role_display }} Dashboard{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Welcome back, {{ user.full_name }} &middot; CebApp Center Lean ERP</p>{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <!-- Hero Role Action Strip -->
+  <div class="rounded-2xl bg-gradient-to-r from-maroon-900 to-maroon-800 text-white p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+    <div>
+      <p class="text-xs uppercase tracking-widest text-maroon-200 font-semibold">{{ user.department.name|default:"CebApp Center" }}</p>
+      <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5">Hello, {{ user.first_name|default:user.username }}</h2>
+      <p class="text-xs sm:text-sm text-maroon-100 mt-1">
+        {% if user.role == 'inventory' %}
+          Monitor live appliance stock, trigger replenishment PRs, and inspect incoming supplier deliveries with direct stock-in.
+        {% elif user.role == 'purchasing' %}
+          Manage suppliers, run RFQ canvassing comparisons, issue approved POs, and track incoming shipments.
+        {% elif user.role == 'top_management' %}
+          Review consolidated PR + supplier quote approvals, monitor inventory value, and oversee receiving discrepancies.
+        {% else %}
+          Manage ERP user accounts, RBAC role assignments, system audit trails, and active login sessions.
+        {% endif %}
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      {% if user.role == 'inventory' %}
+        <a href="{% url 'requisitions:create' %}?low_stock=1" class="px-4 py-2 rounded-xl bg-amber-400 text-slate-900 text-xs sm:text-sm font-bold hover:bg-amber-300">Reorder Low Stock</a>
+        <a href="{% url 'receiving:delivery_list' %}" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold">Receive Delivery</a>
+      {% elif user.role == 'purchasing' %}
+        <a href="{% url 'purchasing:canvass_list' %}" class="px-4 py-2 rounded-xl bg-white text-maroon-900 text-xs sm:text-sm font-bold hover:bg-maroon-50">Open Canvassing</a>
+        <a href="{% url 'purchasing:po_list' %}" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold">Manage POs</a>
+      {% elif user.role == 'top_management' %}
+        <a href="{% url 'purchasing:approval_queue' %}" class="px-4 py-2 rounded-xl bg-amber-400 text-slate-900 text-xs sm:text-sm font-bold hover:bg-amber-300">Approval Queue ({{ stats.pending_approvals }})</a>
+        <a href="{% url 'inventory:reports' %}" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold">Valuation Report</a>
+      {% else %}
+        <a href="{% url 'accounts:user_list' %}" class="px-4 py-2 rounded-xl bg-white text-maroon-900 text-xs sm:text-sm font-bold hover:bg-maroon-50">Manage Users</a>
+        <a href="{% url 'core:audit_logs' %}" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold">Audit Logs</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Primary KPI Grid -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Inventory Cost Value</p>
+      <p class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">₱{{ stats.inventory_value|floatformat:2|intcomma }}</p>
+      <p class="text-xs text-slate-400 mt-1">{{ stats.active_skus }} active SKUs &middot; {{ stats.total_units }} units</p>
+    </div>
+    <div class="bg-white border border-amber-200 bg-amber-50/30 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-amber-800">Low / Out of Stock</p>
+      <p class="text-2xl font-extrabold text-amber-900 mt-1">{{ stats.low_stock_count }}</p>
+      <p class="text-xs text-amber-700 mt-1">Items at or below reorder level</p>
+    </div>
+    <div class="bg-white border border-purple-200 bg-purple-50/30 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-purple-800">Pending Approvals</p>
+      <p class="text-2xl font-extrabold text-purple-900 mt-1">{{ stats.pending_approvals }}</p>
+      <p class="text-xs text-purple-700 mt-1">{{ stats.open_prs }} open PR(s) &middot; {{ stats.open_canvasses }} canvassing</p>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Active Purchase Orders</p>
+      <p class="text-2xl font-extrabold text-maroon-900 mt-1">{{ stats.active_pos }}</p>
+      <p class="text-xs text-slate-500 mt-1">{{ stats.open_returns }} open return(s) &middot; {{ stats.active_suppliers }} suppliers</p>
+    </div>
+  </div>
+
+  <!-- Two-Column Workspace Panels -->
+  <div class="grid lg:grid-cols-12 gap-6">
+    <!-- Left Column (7 cols) -->
+    <div class="lg:col-span-7 space-y-6">
+      {% if pending_batches and user.role in 'top_management,super_admin' %}
+      <div class="bg-white border border-purple-200 rounded-2xl overflow-hidden shadow-xs">
+        <div class="px-5 py-3.5 bg-purple-50 border-b border-purple-100 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-purple-900">Awaiting Top Management Approval</h3>
+          <a href="{% url 'purchasing:approval_queue' %}" class="text-xs font-bold text-maroon-900 hover:underline">View all &rarr;</a>
+        </div>
+        <div class="divide-y divide-slate-100">
+          {% for b in pending_batches %}
+          <a href="{% url 'purchasing:approval_detail' b.id %}" class="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50">
+            <div>
+              <p class="text-sm font-semibold text-slate-900">{{ b.code }} — {{ b.requisition.title }}</p>
+              <p class="text-xs text-slate-500">{{ b.requisition.code }} &middot; Canvassed by {{ b.created_by.full_name|default:"—" }}</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-maroon-900 text-white text-xs font-semibold">Review</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Recent Purchase Orders -->
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Recent Purchase Orders</h3>
+          <a href="{% url 'purchasing:po_list' %}" class="text-xs font-semibold text-maroon-900 hover:underline">All POs &rarr;</a>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th class="px-5 py-2.5">PO #</th>
+                <th class="px-5 py-2.5">Supplier</th>
+                <th class="px-5 py-2.5 text-right">Amount</th>
+                <th class="px-5 py-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for po in recent_pos %}
+              <tr class="hover:bg-slate-50/70">
+                <td class="px-5 py-3 font-mono text-xs font-bold">
+                  <a href="{% url 'purchasing:po_detail' po.id %}" class="text-maroon-900 hover:underline">{{ po.code }}</a>
+                </td>
+                <td class="px-5 py-3 text-slate-800 font-medium">{{ po.supplier.name }}</td>
+                <td class="px-5 py-3 text-right font-semibold">₱{{ po.total_amount|floatformat:2|intcomma }}</td>
+                <td class="px-5 py-3 text-xs font-semibold text-slate-600">{{ po.get_status_display }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="4" class="px-5 py-8 text-center text-slate-400">No purchase orders yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Low Stock Watchlist -->
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Low Stock Watchlist</h3>
+          <a href="{% url 'inventory:item_list' %}?stock=low" class="text-xs font-semibold text-maroon-900 hover:underline">View inventory &rarr;</a>
+        </div>
+        <div class="divide-y divide-slate-100">
+          {% for i in low_stock_items %}
+          <div class="px-5 py-3 flex items-center justify-between text-sm">
+            <div>
+              <p class="font-semibold text-slate-900">{{ i.name }} <span class="text-xs font-normal text-slate-500">({{ i.brand }})</span></p>
+              <p class="text-xs text-slate-400">{{ i.sku }} &middot; Reorder at {{ i.reorder_level }}</p>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if i.current_stock == 0 %}bg-rose-100 text-rose-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+              {{ i.current_stock }} left
+            </span>
+          </div>
+          {% empty %}
+          <p class="px-5 py-8 text-center text-xs text-slate-400">All items are above reorder thresholds.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column (5 cols): Audit Activity & GRNs -->
+    <div class="lg:col-span-5 space-y-6">
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Recent Receiving Memos (GRN)</h3>
+          <a href="{% url 'receiving:grn_list' %}" class="text-xs font-semibold text-maroon-900 hover:underline">All GRNs &rarr;</a>
+        </div>
+        <div class="divide-y divide-slate-100">
+          {% for g in recent_grns %}
+          <a href="{% url 'receiving:grn_detail' g.id %}" class="px-5 py-3 flex items-center justify-between hover:bg-slate-50 text-xs">
+            <div>
+              <p class="font-mono font-bold text-slate-900">{{ g.code }} <span class="font-sans font-normal text-slate-500">({{ g.delivery.purchase_order.code }})</span></p>
+              <p class="text-slate-500 mt-0.5">{{ g.delivery.purchase_order.supplier.name }}</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-full font-semibold {% if g.delivery.has_discrepancy %}bg-amber-100 text-amber-800{% else %}bg-emerald-100 text-emerald-800{% endif %}">
+              {{ g.get_grn_type_display }}
+            </span>
+          </a>
+          {% empty %}
+          <p class="px-5 py-8 text-center text-xs text-slate-400">No GRNs recorded yet.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Recent System Activity</h3>
+          {% if user.role == 'super_admin' %}
+            <a href="{% url 'core:audit_logs' %}" class="text-xs font-semibold text-maroon-900 hover:underline">Full audit log &rarr;</a>
+          {% endif %}
+        </div>
+        <div class="divide-y divide-slate-100 max-h-96 overflow-y-auto">
+          {% for log in recent_logs %}
+          <div class="px-5 py-3 text-xs">
+            <p class="text-slate-800 font-medium">{{ log.description }}</p>
+            <p class="text-slate-400 mt-1">{{ log.user.full_name|default:"System" }} &middot; {{ log.created_at|timesince }} ago</p>
+          </div>
+          {% empty %}
+          <p class="px-5 py-8 text-center text-xs text-slate-400">No recent activity logged.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

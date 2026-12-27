@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}User Accounts{% endblock %}
+{% block page_title %}User Account Management{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Manage ERP users, role permissions, and account status</p>{% endblock %}
+
+{% block content %}
+<div x-data="{
+  createModal: false,
+  editModal: false,
+  saving: false,
+  search: '',
+  roleFilter: '',
+  form: { username: '', first_name: '', middle_name: '', last_name: '', email: '', phone: '', role: 'inventory', department_id: '', password: '' },
+  editForm: { id: null, username: '', first_name: '', middle_name: '', last_name: '', email: '', phone: '', role: 'inventory', department_id: '', new_password: '' },
+
+  openEdit(u) {
+    this.editForm = { ...u, new_password: '' };
+    this.editModal = true;
+  },
+
+  async submitCreate() {
+    this.saving = true;
+    try {
+      const res = await CebApp.request('{% url 'accounts:user_create' %}', { body: this.form });
+      CebApp.toast(res.message);
+      setTimeout(() => location.reload(), 600);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+    finally { this.saving = false; }
+  },
+
+  async submitEdit() {
+    this.saving = true;
+    try {
+      const res = await CebApp.request(`/auth/users/${this.editForm.id}/update/`, { body: this.editForm });
+      CebApp.toast(res.message);
+      setTimeout(() => location.reload(), 600);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+    finally { this.saving = false; }
+  },
+
+  async toggleStatus(id) {
+    try {
+      const res = await CebApp.request(`/auth/users/${id}/toggle/`);
+      CebApp.toast(res.message);
+      setTimeout(() => location.reload(), 500);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+  }
+}" class="space-y-6">
+
+  <!-- KPI Row -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Users</p>
+      <p class="text-2xl font-extrabold text-slate-900 mt-1">{{ users|length }}</p>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Accounts</p>
+      <p class="text-2xl font-extrabold text-emerald-700 mt-1">{{ active_count }}</p>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Deactivated</p>
+      <p class="text-2xl font-extrabold text-rose-700 mt-1">{{ inactive_count }}</p>
+    </div>
+  </div>
+
+  <!-- Toolbar + Table -->
+  <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <input x-model="search" type="text" placeholder="Search name or username..."
+               class="rounded-xl border border-slate-300 px-3 py-2 text-sm w-60 focus:border-maroon-800 outline-none">
+        <select x-model="roleFilter" class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-maroon-800 outline-none">
+          <option value="">All Roles</option>
+          {% for code, label in roles %}
+            <option value="{{ code }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button @click="createModal = true" type="button"
+              class="px-4 py-2 rounded-xl bg-maroon-900 hover:bg-maroon-800 text-white text-sm font-semibold transition cursor-pointer">
+        + Add User Account
+      </button>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-5 py-3">User</th>
+            <th class="px-5 py-3">Role</th>
+            <th class="px-5 py-3">Department</th>
+            <th class="px-5 py-3">Contact</th>
+            <th class="px-5 py-3">Status</th>
+            <th class="px-5 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for u in users %}
+          <tr x-show="(!search || '{{ u.full_name|lower }} {{ u.username|lower }} {{ u.email|lower }}'.includes(search.toLowerCase())) && (!roleFilter || roleFilter === '{{ u.role }}')"
+              class="hover:bg-slate-50/70">
+            <td class="px-5 py-3.5">
+              <p class="font-semibold text-slate-900">{{ u.full_name }}</p>
+              <p class="text-xs text-slate-500">@{{ u.username }}</p>
+            </td>
+            <td class="px-5 py-3.5">
+              <span class="px-2.5 py-1 rounded-full text-xs font-semibold
+                {% if u.role == 'super_admin' %}bg-maroon-100 text-maroon-900
+                {% elif u.role == 'top_management' %}bg-purple-100 text-purple-800
+                {% elif u.role == 'purchasing' %}bg-sky-100 text-sky-800
+                {% else %}bg-emerald-100 text-emerald-800{% endif %}">
+                {{ u.get_role_display }}
+              </span>
+            </td>
+            <td class="px-5 py-3.5 text-slate-600">{{ u.department.name|default:"—" }}</td>
+            <td class="px-5 py-3.5 text-xs text-slate-600">
+              <p>{{ u.email|default:"—" }}</p>
+              <p class="text-slate-400">{{ u.phone }}</p>
+            </td>
+            <td class="px-5 py-3.5">
+              {% if u.is_active %}
+                <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">Active</span>
+              {% else %}
+                <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">Inactive</span>
+              {% endif %}
+            </td>
+            <td class="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
+              <button @click="openEdit({ id: {{ u.id }}, username: '{{ u.username|escapejs }}', first_name: '{{ u.first_name|escapejs }}', middle_name: '{{ u.middle_name|escapejs }}', last_name: '{{ u.last_name|escapejs }}', email: '{{ u.email|escapejs }}', phone: '{{ u.phone|escapejs }}', role: '{{ u.role }}', department_id: '{{ u.department_id|default:'' }}' })"
+                      class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                Edit
+              </button>
+              {% if u.id != user.id %}
+              <button @click="toggleStatus({{ u.id }})"
+                      class="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer {% if u.is_active %}bg-rose-50 text-rose-700 hover:bg-rose-100{% else %}bg-emerald-50 text-emerald-700 hover:bg-emerald-100{% endif %}">
+                {% if u.is_active %}Deactivate{% else %}Activate{% endif %}
+              </button>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Create User Modal -->
+  <div x-show="createModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="createModal = false" class="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 bg-maroon-900 text-white flex items-center justify-between">
+        <h3 class="font-bold">Create User Account</h3>
+        <button @click="createModal = false" class="text-white/70 hover:text-white">&times;</button>
+      </div>
+      <form @submit.prevent="submitCreate" class="p-6 space-y-4">
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">First Name *</label>
+            <input x-model="form.first_name" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Last Name *</label>
+            <input x-model="form.last_name" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Username *</label>
+            <input x-model="form.username" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Email *</label>
+            <input x-model="form.email" type="email" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Role *</label>
+            <select x-model="form.role" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              {% for code, label in roles %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Department</label>
+            <select x-model="form.department_id" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="">Select department...</option>
+              {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+            <input x-model="form.phone" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Initial Password *</label>
+            <input x-model="form.password" type="password" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="createModal = false" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700">Cancel</button>
+          <button type="submit" :disabled="saving" class="px-4 py-2 rounded-xl bg-maroon-900 text-white text-sm font-semibold hover:bg-maroon-800 cursor-pointer">
+            <span x-text="saving ? 'Creating...' : 'Create User'"></span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit User Modal -->
+  <div x-show="editModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="editModal = false" class="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold">Edit User: <span x-text="editForm.username"></span></h3>
+        <button @click="editModal = false" class="text-white/70 hover:text-white">&times;</button>
+      </div>
+      <form @submit.prevent="submitEdit" class="p-6 space-y-4">
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">First Name</label>
+            <input x-model="editForm.first_name" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Last Name</label>
+            <input x-model="editForm.last_name" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+            <input x-model="editForm.email" type="email" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+            <input x-model="editForm.phone" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Role</label>
+            <select x-model="editForm.role" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              {% for code, label in roles %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Department</label>
+            <select x-model="editForm.department_id" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="">None</option>
+              {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Reset Password (optional)</label>
+            <input x-model="editForm.new_password" type="password" placeholder="Leave blank to keep existing password"
+                   class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="editModal = false" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700">Cancel</button>
+          <button type="submit" :disabled="saving" class="px-4 py-2 rounded-xl bg-maroon-900 text-white text-sm font-semibold hover:bg-maroon-800 cursor-pointer">
+            <span x-text="saving ? 'Saving...' : 'Save Changes'"></span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

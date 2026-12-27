@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}{{ item_req.code }}{% endblock %}
+{% block page_title %}Internal Item Request {{ item_req.code }}{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">{{ item_req.purpose }} &middot; Requested by {{ item_req.requested_by.full_name|default:"—" }}</p>{% endblock %}
+
+{% block content %}
+<div x-data="{
+  declineModal: false,
+  notes: '',
+  working: false,
+  async issueStock() {
+    if (!confirm('Release available stock and deduct from Inventory now?')) return;
+    this.working = true;
+    try {
+      const res = await CebApp.request('{% url 'requisitions:item_request_issue' item_req.id %}', { body: { decision_notes: this.notes } });
+      CebApp.toast(res.message);
+      setTimeout(() => location.reload(), 600);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+    finally { this.working = false; }
+  },
+  async convertToPR() {
+    if (!confirm('Convert out-of-stock / shortfall items into a Purchase Requisition for Purchasing?')) return;
+    this.working = true;
+    try {
+      const res = await CebApp.request('{% url 'requisitions:item_request_convert_pr' item_req.id %}');
+      CebApp.toast(res.message);
+      setTimeout(() => { window.location.href = `/requisitions/${res.pr_id}/`; }, 650);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+    finally { this.working = false; }
+  },
+  async declineReq() {
+    if (!this.notes.trim()) { CebApp.toast('Enter a reason for declining.', 'error'); return; }
+    this.working = true;
+    try {
+      const res = await CebApp.request('{% url 'requisitions:item_request_decline' item_req.id %}', { body: { decision_notes: this.notes } });
+      CebApp.toast(res.message);
+      setTimeout(() => location.reload(), 550);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+    finally { this.working = false; }
+  }
+}" class="space-y-6 max-w-5xl">
+
+  <!-- Top Actions Bar -->
+  <div class="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs no-print">
+    <div class="flex items-center gap-2">
+      <a href="{% url 'requisitions:item_request_list' %}" class="text-xs font-semibold text-slate-600 hover:text-slate-900">&larr; All Item Requests</a>
+      {% if item_req.total_issued > 0 %}
+        <button onclick="window.print()" type="button"
+                class="ml-2 px-3.5 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+          Print Issuance Slip
+        </button>
+      {% endif %}
+    </div>
+
+    {% if user.role == 'inventory' and item_req.status not in 'issued,declined' %}
+    <div class="flex flex-wrap items-center gap-2">
+      <button @click="declineModal = true" type="button"
+              class="px-3.5 py-2 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100 cursor-pointer">
+        Decline
+      </button>
+      {% if item_req.has_shortfall and not item_req.linked_pr %}
+        <button @click="convertToPR()" :disabled="working" type="button"
+                class="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer">
+          Convert Shortfall to PR &rarr;
+        </button>
+      {% endif %}
+      {% if item_req.has_issuable_stock %}
+        <button @click="issueStock()" :disabled="working" type="button"
+                class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer">
+          Release / Issue Stock &amp; Deduct Inventory
+        </button>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  {% if item_req.linked_pr %}
+  <div class="p-4 rounded-2xl bg-purple-50 border border-purple-200 text-sm text-purple-900 flex items-center justify-between gap-3 no-print">
+    <div>
+      <p class="font-bold">Linked to Purchase Requisition {{ item_req.linked_pr.code }}</p>
+      <p class="text-xs text-purple-700 mt-0.5">Once Purchasing completes procurement and items are stocked in, return here to release the stock.</p>
+    </div>
+    <a href="{% url 'requisitions:detail' item_req.linked_pr.id %}"
+       class="px-3.5 py-1.5 rounded-xl bg-purple-700 text-white text-xs font-semibold whitespace-nowrap">View {{ item_req.linked_pr.code }} &rarr;</a>
+  </div>
+  {% endif %}
+
+  <!-- Printable Request / Issuance Document -->
+  <div class="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs space-y-6">
+    <div class="flex flex-wrap justify-between gap-4 border-b border-slate-200 pb-5">
+      <div>
+        <p class="text-xs font-bold uppercase tracking-widest text-maroon-900">CebApp Center</p>
+        <h2 class="text-2xl font-extrabold text-slate-900 mt-1">
+          {% if item_req.total_issued > 0 %}STOCK ISSUANCE SLIP{% else %}INTERNAL ITEM REQUEST{% endif %}
+        </h2>
+        <p class="font-mono text-sm font-bold text-slate-700 mt-1">{{ item_req.code }}</p>
+      </div>
+      <div class="text-sm sm:text-right space-y-1">
+        <p><span class="text-slate-500">Status:</span> <strong>{{ item_req.get_status_display }}</strong></p>
+        <p><span class="text-slate-500">Requested By:</span> <strong>{{ item_req.requested_by.full_name|default:"—" }}</strong></p>
+        <p><span class="text-slate-500">Department:</span> {{ item_req.requesting_department.name|default:item_req.requested_by.get_role_display }}</p>
+        <p><span class="text-slate-500">Date:</span> {{ item_req.created_at|date:"M d, Y H:i" }}</p>
+      </div>
+    </div>
+
+    <div class="text-sm">
+      <p><span class="text-slate-500 font-semibold">Purpose:</span> <strong class="text-slate-900">{{ item_req.purpose }}</strong></p>
+      {% if item_req.remarks %}<p class="text-slate-600 mt-1">{{ item_req.remarks }}</p>{% endif %}
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left border-t border-slate-200">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-4 py-3">Item</th>
+            <th class="px-4 py-3 text-center whitespace-nowrap">Requested</th>
+            <th class="px-4 py-3 text-center whitespace-nowrap">Issued</th>
+            <th class="px-4 py-3 text-center whitespace-nowrap">Live Stock</th>
+            <th class="px-4 py-3 whitespace-nowrap">Availability</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for line in item_req.items.all %}
+          <tr>
+            <td class="px-4 py-3.5">
+              <p class="font-semibold text-slate-900">{{ line.item_name }}</p>
+              <p class="text-xs text-slate-500">
+                {% if line.inventory_item %}{{ line.inventory_item.sku }} &middot; {% endif %}{{ line.brand }} {{ line.model_number }}
+              </p>
+              {% if line.notes %}<p class="text-xs text-slate-400 mt-0.5">{{ line.notes }}</p>{% endif %}
+            </td>
+            <td class="px-4 py-3.5 text-center font-bold">{{ line.quantity_requested }} {{ line.unit_of_measure }}</td>
+            <td class="px-4 py-3.5 text-center font-bold text-emerald-700">{{ line.quantity_issued }}</td>
+            <td class="px-4 py-3.5 text-center font-semibold text-slate-700">{{ line.live_stock }}</td>
+            <td class="px-4 py-3.5 whitespace-nowrap">
+              {% if line.availability_status == 'fulfilled' %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Issued / Fulfilled</span>
+              {% elif line.availability_status == 'in_stock' %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">In Stock (Ready to Issue)</span>
+              {% elif line.availability_status == 'partial_stock' %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Partial ({{ line.shortfall_qty }} short)</span>
+              {% else %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">Out of Stock (Needs PR)</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if item_req.handled_by or item_req.decision_notes %}
+    <div class="pt-4 border-t border-slate-200 text-xs text-slate-600 flex flex-wrap justify-between gap-2">
+      <p><strong>Handled by Inventory:</strong> {{ item_req.handled_by.full_name|default:"—" }}</p>
+      {% if item_req.decision_notes %}<p><strong>Notes:</strong> {{ item_req.decision_notes }}</p>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Decline Modal -->
+  <div x-show="declineModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="declineModal = false" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+      <h3 class="font-bold text-slate-900">Decline {{ item_req.code }}</h3>
+      <textarea x-model="notes" rows="3" placeholder="Reason for declining this internal item request..."
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
+      <div class="flex justify-end gap-2">
+        <button @click="declineModal = false" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Cancel</button>
+        <button @click="declineReq()" :disabled="working" class="px-4 py-2 rounded-xl bg-rose-700 text-white text-sm font-semibold cursor-pointer">Decline Request</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

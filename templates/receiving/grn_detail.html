@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}{{ grn.code }}{% endblock %}
+{% block page_title %}Goods Received Note {{ grn.code }}{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">PO {{ grn.delivery.purchase_order.code }} &middot; Supplier DR #{{ grn.delivery.supplier_dr_number }}</p>{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl space-y-5">
+  <div class="flex justify-between items-center no-print">
+    <a href="{% url 'receiving:grn_list' %}" class="text-xs font-semibold text-slate-600 hover:text-slate-900">&larr; Back to GRN List</a>
+    <div class="flex items-center gap-2">
+      {% if grn.delivery.dr_document %}
+        <a href="{{ grn.delivery.dr_document.url }}" target="_blank"
+           class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">View Attached Supplier DR</a>
+      {% endif %}
+      <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-maroon-900 text-white text-xs font-semibold cursor-pointer">Print GRN</button>
+    </div>
+  </div>
+
+  <div class="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs space-y-6">
+    <div class="flex flex-wrap justify-between gap-4 border-b border-slate-200 pb-5">
+      <div>
+        <p class="text-xs font-bold uppercase tracking-widest text-maroon-900">CebApp Center</p>
+        <h2 class="text-2xl font-extrabold text-slate-900 mt-1">GOODS RECEIVED NOTE (GRN)</h2>
+        <p class="font-mono text-sm font-bold text-slate-700 mt-1">{{ grn.code }}</p>
+      </div>
+      <div class="text-sm sm:text-right space-y-1">
+        <p><span class="text-slate-500">PO Number:</span> <strong class="font-mono">{{ grn.delivery.purchase_order.code }}</strong></p>
+        <p><span class="text-slate-500">Supplier DR #:</span> <strong class="font-mono">{{ grn.delivery.supplier_dr_number }}</strong></p>
+        <p><span class="text-slate-500">Supplier:</span> <strong>{{ grn.delivery.purchase_order.supplier.name }}</strong></p>
+        <p><span class="text-slate-500">Date Received:</span> {{ grn.created_at|date:"M d, Y H:i" }}</p>
+      </div>
+    </div>
+
+    {% if grn.delivery.has_discrepancy %}
+    <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+      Discrepancy Flagged: Short delivery or rejected items recorded. Purchasing &amp; Top Management were automatically notified.
+    </div>
+    {% endif %}
+
+    <table class="w-full text-sm text-left">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+        <tr>
+          <th class="px-4 py-3">Item</th>
+          <th class="px-4 py-3 text-right">Delivered</th>
+          <th class="px-4 py-3 text-right">Accepted (Stocked In)</th>
+          <th class="px-4 py-3 text-right">Rejected</th>
+          <th class="px-4 py-3">Notes / Reason</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for di in grn.delivery.items.all %}
+        <tr>
+          <td class="px-4 py-3">
+            <p class="font-semibold text-slate-900">{{ di.po_item.item_name }}</p>
+            <p class="text-xs text-slate-500">{{ di.po_item.brand }} {{ di.po_item.model_number }}</p>
+          </td>
+          <td class="px-4 py-3 text-right">{{ di.qty_delivered }}</td>
+          <td class="px-4 py-3 text-right font-bold text-emerald-700">{{ di.qty_accepted }}</td>
+          <td class="px-4 py-3 text-right font-bold {% if di.qty_rejected %}text-rose-700{% else %}text-slate-400{% endif %}">{{ di.qty_rejected }}</td>
+          <td class="px-4 py-3 text-xs text-slate-600">{{ di.rejection_reason|default:"OK" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="grid sm:grid-cols-2 gap-4 pt-4 border-t border-slate-200 text-xs text-slate-600">
+      <div>
+        <p><strong>Inspected &amp; Stocked By:</strong> {{ grn.issued_by.full_name|default:"—" }}</p>
+        <p class="mt-1"><strong>Remarks:</strong> {{ grn.remarks|default:"None" }}</p>
+      </div>
+      <div class="sm:text-right">
+        <span class="inline-flex px-3 py-1 rounded-full font-bold {% if grn.stocked_in %}bg-emerald-100 text-emerald-800{% else %}bg-slate-100 text-slate-600{% endif %}">
+          {% if grn.stocked_in %}Direct Stock-In Posted to Inventory{% else %}No Stock Posted (Rejected){% endif %}
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

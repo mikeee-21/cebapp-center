@@ -1,0 +1,12 @@
+{
+  "name": "cebapp-center-erp",
+  "private": true,
+  "scripts": {
+    "css:build": "tailwindcss -i ./static/src/input.css -o ./static/dist/output.css --minify",
+    "css:watch": "tailwindcss -i ./static/src/input.css -o ./static/dist/output.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

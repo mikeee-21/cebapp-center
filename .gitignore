@@ -1,0 +1,30 @@
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.db
+*.sqlite3
+*.bak
+*.log
+
+# Virtual environments & Node
+.venv/
+env/
+venv/
+node_modules/
+
+# Django static & media
+media/
+staticfiles/
+static/dist/
+
+# Environment variables
+.env
+
+# Editors & System files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

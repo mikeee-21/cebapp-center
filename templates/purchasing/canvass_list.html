@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Supplier Canvassing (RFQ){% endblock %}
+{% block page_title %}Supplier Canvassing (RFQ){% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Collect and compare supplier quotations before submitting to Top Management</p>{% endblock %}
+
+{% block content %}
+<div class="space-y-6" x-data="{
+  async startCanvass(prId) {
+    try {
+      const res = await CebApp.request(`/purchasing/canvass/create/${prId}/`);
+      CebApp.toast(res.message);
+      setTimeout(() => { window.location.href = `/purchasing/canvass/${res.id}/`; }, 450);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+  }
+}">
+  {% if user.role == 'purchasing' and ready_prs %}
+  <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5">
+    <h2 class="text-sm font-bold text-amber-900 mb-3">New Purchase Requisitions Awaiting Canvassing ({{ ready_prs|length }})</h2>
+    <div class="grid md:grid-cols-2 gap-3">
+      {% for pr in ready_prs %}
+      <div class="bg-white rounded-xl border border-amber-200 p-4 flex items-center justify-between gap-3">
+        <div>
+          <p class="font-mono text-xs font-bold text-maroon-900">{{ pr.code }}</p>
+          <p class="text-sm font-semibold text-slate-900">{{ pr.title }}</p>
+          <p class="text-xs text-slate-500">{{ pr.items.count }} item(s) &middot; {{ pr.created_at|date:"M d, Y" }}</p>
+        </div>
+        <button @click="startCanvass({{ pr.id }})"
+                class="px-3.5 py-2 rounded-xl bg-maroon-900 hover:bg-maroon-800 text-white text-xs font-semibold cursor-pointer shrink-0">
+          Start Canvass &rarr;
+        </button>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-100">
+      <h2 class="text-base font-bold text-slate-900">Canvass Batches</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-5 py-3">RFQ Code</th>
+            <th class="px-5 py-3">Requisition</th>
+            <th class="px-5 py-3 text-center">Suppliers / Quotes</th>
+            <th class="px-5 py-3">Status</th>
+            <th class="px-5 py-3">Created</th>
+            <th class="px-5 py-3 text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for b in batches %}
+          <tr class="hover:bg-slate-50/70">
+            <td class="px-5 py-3.5 font-mono text-xs font-bold text-maroon-900 whitespace-nowrap">{{ b.code }}</td>
+            <td class="px-5 py-3.5">
+              <p class="font-semibold text-slate-900">{{ b.requisition.code }} — {{ b.requisition.title }}</p>
+              <p class="text-xs text-slate-500">By {{ b.created_by.full_name|default:"—" }}</p>
+            </td>
+            <td class="px-5 py-3.5 text-center text-xs font-semibold text-slate-700 whitespace-nowrap">
+              {{ b.invited_suppliers.count }} supplier(s) &middot; {{ b.quotes.count }} quote(s)
+            </td>
+            <td class="px-5 py-3.5 whitespace-nowrap">
+              <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap
+                {% if b.status == 'open' %}bg-sky-100 text-sky-800
+                {% elif b.status == 'pending_approval' %}bg-purple-100 text-purple-800
+                {% elif b.status == 'approved' %}bg-emerald-100 text-emerald-800
+                {% else %}bg-amber-100 text-amber-800{% endif %}">
+                {{ b.get_status_display }}
+              </span>
+            </td>
+            <td class="px-5 py-3.5 text-xs text-slate-500 whitespace-nowrap">{{ b.created_at|date:"M d, Y" }}</td>
+            <td class="px-5 py-3.5 text-right whitespace-nowrap">
+              <a href="{% url 'purchasing:canvass_detail' b.id %}"
+                 class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap">
+                Open Matrix &rarr;
+              </a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="px-5 py-12 text-center text-slate-400">No canvass batches yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

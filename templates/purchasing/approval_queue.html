@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Management Approval Queue{% endblock %}
+{% block page_title %}Consolidated Approval Queue{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Single-step Top Management approval: review Purchase Requisitions together with canvassed supplier quotes</p>{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <!-- Pending Queue -->
+  <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+      <h2 class="text-base font-bold text-slate-900">Awaiting Decision ({{ pending|length }})</h2>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for b in pending %}
+      <div class="p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/60">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-xs font-bold text-maroon-900">{{ b.code }}</span>
+            <span class="text-xs text-slate-400">&rarr;</span>
+            <span class="font-mono text-xs font-semibold text-slate-700">{{ b.requisition.code }}</span>
+            {% if b.requisition.priority == 'urgent' %}
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">Urgent</span>
+            {% endif %}
+          </div>
+          <p class="font-bold text-slate-900 mt-1">{{ b.requisition.title }}</p>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Requested by {{ b.requisition.requested_by.full_name|default:"—" }} &middot; Canvassed by {{ b.created_by.full_name|default:"—" }} &middot; {{ b.updated_at|date:"M d, Y H:i" }}
+          </p>
+        </div>
+        <a href="{% url 'purchasing:approval_detail' b.id %}"
+           class="px-4 py-2 rounded-xl bg-maroon-900 hover:bg-maroon-800 text-white text-sm font-semibold transition">
+          Review &amp; Decide &rarr;
+        </a>
+      </div>
+      {% empty %}
+      <div class="p-12 text-center text-sm text-slate-400">No requisitions awaiting management approval right now.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Decision History -->
+  <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-100">
+      <h2 class="text-base font-bold text-slate-900">Recent Approval Decisions</h2>
+    </div>
+    <table class="w-full text-sm text-left">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+        <tr>
+          <th class="px-5 py-3">RFQ / PR</th>
+          <th class="px-5 py-3">Decision</th>
+          <th class="px-5 py-3">Approver</th>
+          <th class="px-5 py-3">Date</th>
+          <th class="px-5 py-3 text-right">View</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for b in history %}
+        <tr>
+          <td class="px-5 py-3.5 font-medium text-slate-900">{{ b.code }} <span class="text-xs text-slate-500">({{ b.requisition.code }})</span></td>
+          <td class="px-5 py-3.5">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if b.status == 'approved' %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+              {{ b.get_status_display }}
+            </span>
+          </td>
+          <td class="px-5 py-3.5 text-xs text-slate-600">{{ b.approved_by.full_name|default:"—" }}</td>
+          <td class="px-5 py-3.5 text-xs text-slate-500">{{ b.approved_at|date:"M d, Y H:i"|default:"—" }}</td>
+          <td class="px-5 py-3.5 text-right">
+            <a href="{% url 'purchasing:approval_detail' b.id %}" class="text-xs font-semibold text-maroon-900 hover:underline">Details</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="px-5 py-8 text-center text-slate-400">No past decisions recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

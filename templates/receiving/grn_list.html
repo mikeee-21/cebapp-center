@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Receiving Memos (GRN){% endblock %}
+{% block page_title %}Receiving Memos / Goods Received Notes (GRN){% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Auditable delivery records with automatic stock-in verification and discrepancy flags</p>{% endblock %}
+
+{% block content %}
+<div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm text-left">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+        <tr>
+          <th class="px-5 py-3">GRN Code</th>
+          <th class="px-5 py-3">PO &amp; Supplier</th>
+          <th class="px-5 py-3">Supplier DR #</th>
+          <th class="px-5 py-3 text-center">Accepted / Rejected</th>
+          <th class="px-5 py-3">Type</th>
+          <th class="px-5 py-3">Issued</th>
+          <th class="px-5 py-3 text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for g in grns %}
+        <tr class="hover:bg-slate-50/70">
+          <td class="px-5 py-3.5 font-mono text-xs font-bold text-maroon-900 whitespace-nowrap">{{ g.code }}</td>
+          <td class="px-5 py-3.5">
+            <p class="font-semibold text-slate-900">{{ g.delivery.purchase_order.supplier.name }}</p>
+            <p class="text-xs text-slate-500">{{ g.delivery.purchase_order.code }}</p>
+          </td>
+          <td class="px-5 py-3.5 font-mono text-xs whitespace-nowrap">{{ g.delivery.supplier_dr_number }}</td>
+          <td class="px-5 py-3.5 text-center text-xs font-bold whitespace-nowrap">
+            <span class="text-emerald-700">{{ g.total_accepted }}</span> /
+            <span class="{% if g.total_rejected %}text-rose-700{% else %}text-slate-400{% endif %}">{{ g.total_rejected }}</span>
+          </td>
+          <td class="px-5 py-3.5 whitespace-nowrap">
+            <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap
+              {% if g.grn_type == 'complete' %}bg-emerald-100 text-emerald-800
+              {% elif g.grn_type == 'partial' %}bg-amber-100 text-amber-800
+              {% else %}bg-rose-100 text-rose-800{% endif %}">
+              {{ g.get_grn_type_display }}
+            </span>
+          </td>
+          <td class="px-5 py-3.5 text-xs text-slate-500 whitespace-nowrap">{{ g.created_at|date:"M d, Y H:i" }}</td>
+          <td class="px-5 py-3.5 text-right whitespace-nowrap">
+            <a href="{% url 'receiving:grn_detail' g.id %}" class="inline-flex px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap">View GRN</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="px-5 py-12 text-center text-slate-400">No Goods Received Notes issued yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

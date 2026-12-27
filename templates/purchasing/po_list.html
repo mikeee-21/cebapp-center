@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Purchase Orders{% endblock %}
+{% block page_title %}Purchase Orders (PO){% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Approved supplier orders and fulfillment tracking</p>{% endblock %}
+
+{% block content %}
+<div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+  <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+    <form method="get">
+      <select name="status" onchange="this.form.submit()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <option value="">All Statuses</option>
+        {% for code, label in status_choices %}
+          <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm text-left">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+        <tr>
+          <th class="px-5 py-3">PO Number</th>
+          <th class="px-5 py-3">Supplier &amp; PR</th>
+          <th class="px-5 py-3 text-right">Total Amount</th>
+          <th class="px-5 py-3 text-center">Fulfillment</th>
+          <th class="px-5 py-3">ETA</th>
+          <th class="px-5 py-3">Status</th>
+          <th class="px-5 py-3 text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for po in orders %}
+        <tr class="hover:bg-slate-50/70">
+          <td class="px-5 py-3.5 font-mono text-xs font-bold text-maroon-900 whitespace-nowrap">{{ po.code }}</td>
+          <td class="px-5 py-3.5">
+            <p class="font-semibold text-slate-900">{{ po.supplier.name }}</p>
+            <p class="text-xs text-slate-500">{{ po.requisition.code }}</p>
+          </td>
+          <td class="px-5 py-3.5 text-right font-bold text-slate-900 whitespace-nowrap">₱{{ po.total_amount|floatformat:2|intcomma }}</td>
+          <td class="px-5 py-3.5 text-center text-xs font-semibold whitespace-nowrap">
+            {{ po.total_received_qty }} / {{ po.total_ordered_qty }} ({{ po.fulfillment_pct }}%)
+          </td>
+          <td class="px-5 py-3.5 text-xs text-slate-500 whitespace-nowrap">{{ po.expected_delivery_date|date:"M d, Y"|default:"TBD" }}</td>
+          <td class="px-5 py-3.5 whitespace-nowrap">
+            <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap
+              {% if po.status == 'draft' %}bg-slate-100 text-slate-700
+              {% elif po.status == 'ordered' %}bg-sky-100 text-sky-800
+              {% elif po.status == 'in_transit' %}bg-indigo-100 text-indigo-800
+              {% elif po.status == 'partially_received' %}bg-amber-100 text-amber-800
+              {% elif po.status == 'completed' %}bg-emerald-100 text-emerald-800
+              {% else %}bg-rose-100 text-rose-800{% endif %}">
+              {{ po.get_status_display }}
+            </span>
+          </td>
+          <td class="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
+            <a href="{% url 'purchasing:po_detail' po.id %}"
+               class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100">View</a>
+            {% if user.role == 'inventory' and po.status in 'ordered,in_transit,partially_received' %}
+              <a href="{% url 'receiving:inspect_po' po.id %}"
+                 class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800">Receive</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="px-5 py-12 text-center text-slate-400">No purchase orders found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

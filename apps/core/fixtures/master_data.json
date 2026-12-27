@@ -1,0 +1,641 @@
+{
+  "categories": [
+    "Air Conditioner",
+    "Air Coolers",
+    "Air Curtain",
+    "Air Purifier",
+    "Electric Fans",
+    "TV",
+    "Kitchen",
+    "Laundry",
+    "Dehumidifier",
+    "Disinfectant Fog Machine",
+    "Generator",
+    "Ice Maker",
+    "Insect Killer",
+    "Solar",
+    "WiFi Extender",
+    "Automatic Hand Dryer",
+    "Hair Dryer",
+    "Car Dash Camera",
+    "CCTV",
+    "Cameras",
+    "Car Equipment",
+    "Computers",
+    "Furniture",
+    "Uncategorized",
+    "Sewing Machines",
+    "Vacuum Cleaners",
+    "Water Dispenser",
+    "Water Heaters",
+    "Electrical",
+    "Office",
+    "Refrigerator",
+    "Freezers",
+    "Chillers",
+    "Ice Crusher",
+    "Dish Washer",
+    "Electric Dryer",
+    "Gas Dryer",
+    "Washing Machines",
+    "Flat Irons",
+    "Turbo Roaster",
+    "Turbo Boiler",
+    "Beds",
+    "Dining Table",
+    "Sala Sets",
+    "Sofa Beds",
+    "Spring Beds",
+    "TV Rack",
+    "Gaming Chair"
+  ],
+  "suppliers": [
+    {
+      "name": "Fujidenzo Home & Commercial Appliances",
+      "contact_person": "Andrea Mae R. Lim",
+      "contact_number": "(02) 8253-3145",
+      "email": "inquiries@fujidenzo.ph",
+      "address": "1200 Pasong Tamo Extension, Makati City",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Automatic Hand Dryer",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Dining Table",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Disinfectant Fog Machine",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Refrigerator",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Cameras",
+          "best_rate": 5.0
+        },
+        {
+          "category": "TV",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "Samsung Authorized Appliance Distributor",
+      "contact_person": "Michael B. Santos",
+      "contact_number": "(02) 8496-1020",
+      "email": "samsung.sales@ph-authorized.com",
+      "address": "Samsung Logistics Center, Cabuyao, Laguna",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": []
+    },
+    {
+      "name": "Sharp Appliance Distributor",
+      "contact_person": "Kent Oliver G. Ramos",
+      "contact_number": "(02) 8830-0157",
+      "email": "support@sharp.ph",
+      "address": "3F Sharp Corporate Building, Muntinlupa City",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "TV",
+          "best_rate": 5.0
+        },
+        {
+          "category": "TV Rack",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "LG Home Appliance Supply Hub",
+      "contact_person": "Joanne P. Aguilar",
+      "contact_number": "(02) 7902-5544",
+      "email": "lg.appliancehub@lge.com.ph",
+      "address": "LG Electronics Building, Northgate Cyberzone, Alabang",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Spring Beds",
+          "best_rate": 4.0
+        },
+        {
+          "category": "Sala Sets",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Refrigerator",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Electric Fans",
+          "best_rate": 5.0
+        },
+        {
+          "category": "TV",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "Panasonic Appliance Solutions",
+      "contact_person": "Engr. Roberto Y. Velasco",
+      "contact_number": "(02) 8726-2255",
+      "email": "panasonic.sales@phsolutions.com",
+      "address": "Panasonic Manufacturing Complex, Taytay, Rizal",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Water Heaters",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "La Germania Authorized Distributor",
+      "contact_person": "Sophia Dulay",
+      "contact_number": "(02) 8551-1888",
+      "email": "info@lagermania.ph",
+      "address": "Brgy. Buayang Bato, Mandaluyong City",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Computers",
+          "best_rate": 4.0
+        },
+        {
+          "category": "Beds",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "Hanabishi Accredited Supplier",
+      "contact_person": "Carlo Sebastian",
+      "contact_number": "0917-111-1111",
+      "email": "hanabishi.sales@official.ph",
+      "address": "Hanabishi Industrial Complex, Marilao, Bulacan",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Solar",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Chillers",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Insect Killer",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "Imarflex Industrial Sales",
+      "contact_person": "Rachel Tiu",
+      "contact_number": "(02) 8641-7000",
+      "email": "sales@imarflex.ph",
+      "address": "304 Sto. Cristo St., Binondo, Manila",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Gas Dryer",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Sala Sets",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "Carrier Authorized HVAC Supplier",
+      "contact_person": "Engr. Paul G. Arcilla",
+      "contact_number": "(02) 8850-9800",
+      "email": "carrier.sales@hvac.ph",
+      "address": "Robinsons Cybergate, Mandaluyong City",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Air Conditioner",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Air Coolers",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Air Curtain",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Automatic Hand Dryer",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Dehumidifier",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "Toshiba Authorized Appliance Hub",
+      "contact_person": "Henry L. Co",
+      "contact_number": "0917-650-2211",
+      "email": "toshiba.appliances@support.ph",
+      "address": "25 Jupiter Street, Makati City",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Generator",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "Condura Trusted Appliance Supplier",
+      "contact_person": "Faith R. Montelibano",
+      "contact_number": "0919-883-1101",
+      "email": "condura.sales@philbrands.com",
+      "address": "East Service Road, Para\u00f1aque City",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Refrigerator",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Air Conditioner",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Laundry",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Kitchen",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Water Dispenser",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "Dowell Home Living Supplier",
+      "contact_person": "Trisha Mae D. Gomez",
+      "contact_number": "0998-661-4201",
+      "email": "dowell.sales@official.ph",
+      "address": "Pioneer St., Mandaluyong City",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Sewing Machines",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Car Equipment",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Air Coolers",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Vacuum Cleaners",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Ice Maker",
+          "best_rate": 5.0
+        },
+        {
+          "category": "CCTV",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "Eurotek Trading and Supply",
+      "contact_person": "Leslie C. Duran",
+      "contact_number": "0917-992-8103",
+      "email": "eurotek.sales@trading.ph",
+      "address": "Ortigas East, Pasig City",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "WiFi Extender",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Water Heaters",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Water Dispenser",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Washing Machines",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Vacuum Cleaners",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "Devant Electronics Distributor",
+      "contact_person": "Julian M. Herrera",
+      "contact_number": "(02) 8580-9880",
+      "email": "devant.contact@ph-electro.com",
+      "address": "Pioneer Highlands, Mandaluyong City",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Turbo Roaster",
+          "best_rate": 4.0
+        },
+        {
+          "category": "Air Coolers",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Automatic Hand Dryer",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Electric Dryer",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Electric Fans",
+          "best_rate": 5.0
+        },
+        {
+          "category": "Refrigerator",
+          "best_rate": 5.0
+        }
+      ]
+    },
+    {
+      "name": "TCL Home Entertainment Supplier",
+      "contact_person": "Bianca F. Vergara",
+      "contact_number": "0928-881-5520",
+      "email": "tcl.sales@entph.com",
+      "address": "2F One Corporate Centre, Ortigas Center",
+      "business_type": "Appliance",
+      "specialty": "",
+      "categories": [
+        {
+          "category": "Turbo Roaster",
+          "best_rate": 5.0
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "sku": "2025-49-INV-01",
+      "name": "Microwave Oven",
+      "brand": "Panasonic",
+      "model": "NN-ST34HM",
+      "description": "25L microwave with inverter technology and 10 auto-cook menus.",
+      "unit_of_measure": "PC",
+      "current_stock": 3,
+      "cost_price": 2500.0,
+      "selling_price": 3500.0,
+      "is_active": true,
+      "category": "Kitchen"
+    },
+    {
+      "sku": "2025-49-INV-02",
+      "name": "Blender",
+      "brand": "Kyowa",
+      "model": "KW-4700",
+      "description": "1.5L blender with durable stainless blades and two-speed settings.",
+      "unit_of_measure": "PC",
+      "current_stock": 3,
+      "cost_price": 3500.0,
+      "selling_price": 4000.0,
+      "is_active": true,
+      "category": "Kitchen"
+    },
+    {
+      "sku": "2025-49-INV-03",
+      "name": "Electric Fan",
+      "brand": "Asahi",
+      "model": "XF-607",
+      "description": "16-inch stand fan with three-speed control and oscillation function.",
+      "unit_of_measure": "PC",
+      "current_stock": 4,
+      "cost_price": 2700.0,
+      "selling_price": 4000.0,
+      "is_active": true,
+      "category": "Electric Fans"
+    },
+    {
+      "sku": "2025-49-INV-04",
+      "name": "Refrigerator",
+      "brand": "Fujidenzo",
+      "model": "GR-B202SQBB",
+      "description": "A 7.0 cu.ft. two-door refrigerator with smart inverter compressor and adjustable shelves.",
+      "unit_of_measure": "PC",
+      "current_stock": 4,
+      "cost_price": 0.0,
+      "selling_price": 0.0,
+      "is_active": true,
+      "category": "Refrigerator"
+    },
+    {
+      "sku": "2025-49-INV-05",
+      "name": "Washing Machine",
+      "brand": "Samsung",
+      "model": "WA65H4200SW",
+      "description": "Top-load washing machine with 6.5kg capacity, Eco Tub Clean, and water-saving technology.",
+      "unit_of_measure": "PC",
+      "current_stock": 3,
+      "cost_price": 0.0,
+      "selling_price": 0.0,
+      "is_active": true,
+      "category": "Washing Machines"
+    },
+    {
+      "sku": "2025-50-INV-01",
+      "name": "Refrigerator",
+      "brand": "Sharp",
+      "model": "SH-213534QR",
+      "description": "A 9.0 cu.ft. two-door refrigerator with smart inverter compressor and adjustable shelves.",
+      "unit_of_measure": "PC",
+      "current_stock": 5,
+      "cost_price": 0.0,
+      "selling_price": 0.0,
+      "is_active": true,
+      "category": "Refrigerator"
+    },
+    {
+      "sku": "2025-50-INV-02",
+      "name": "Refrigerator",
+      "brand": "LG",
+      "model": "LG-B202SQBB",
+      "description": "A 7.0 cu.ft. two-door refrigerator with smart inverter compressor and adjustable shelves.",
+      "unit_of_measure": "PC",
+      "current_stock": 3,
+      "cost_price": 0.0,
+      "selling_price": 0.0,
+      "is_active": true,
+      "category": "Refrigerator"
+    },
+    {
+      "sku": "2025-50-INV-03",
+      "name": "Vacuum Cleaner",
+      "brand": "Dyson",
+      "model": "V8 Absolute",
+      "description": "Cordless vacuum with HEPA filtration and up to 40 minutes runtime.",
+      "unit_of_measure": "PC",
+      "current_stock": 3,
+      "cost_price": 0.0,
+      "selling_price": 0.0,
+      "is_active": true,
+      "category": "Vacuum Cleaners"
+    },
+    {
+      "sku": "2025-50-INV-04",
+      "name": "Air Conditioner",
+      "brand": "Panasonic",
+      "model": "CS/CU-U12VKQ",
+      "description": "1.5HP split-type inverter AC with nanoe air purification.",
+      "unit_of_measure": "PC",
+      "current_stock": 4,
+      "cost_price": 31200.0,
+      "selling_price": 34000.0,
+      "is_active": true,
+      "category": "Air Conditioner"
+    },
+    {
+      "sku": "2025-50-INV-05",
+      "name": "Refrigerator",
+      "brand": "LG",
+      "model": "GR-B247SLUV",
+      "description": "Side-by-side inverter refrigerator with Multi Air Flow cooling system.",
+      "unit_of_measure": "PC",
+      "current_stock": 5,
+      "cost_price": 45300.0,
+      "selling_price": 47000.0,
+      "is_active": true,
+      "category": "Refrigerator"
+    },
+    {
+      "sku": "2025-50-INV-06",
+      "name": "LED Television",
+      "brand": "Sony",
+      "model": "KDL-43W660F",
+      "description": "43-inch Full HD Smart TV with X-Reality PRO.",
+      "unit_of_measure": "PC",
+      "current_stock": 5,
+      "cost_price": 22100.0,
+      "selling_price": 24000.0,
+      "is_active": true,
+      "category": "TV"
+    },
+    {
+      "sku": "2025-50-INV-07",
+      "name": "Washing Machine",
+      "brand": "Samsung",
+      "model": "WA75H4200SW",
+      "description": "Top-load washer with digital inverter motor and Eco Tub Clean.",
+      "unit_of_measure": "PC",
+      "current_stock": 5,
+      "cost_price": 16300.0,
+      "selling_price": 17500.0,
+      "is_active": false,
+      "category": "Washing Machines"
+    },
+    {
+      "sku": "2025-50-INV-08",
+      "name": "Electric Fan",
+      "brand": "Asahi",
+      "model": "PF-803",
+      "description": "16-inch stand fan with 3-speed settings and oscillation control.",
+      "unit_of_measure": "PC",
+      "current_stock": 3,
+      "cost_price": 1250.0,
+      "selling_price": 1400.0,
+      "is_active": false,
+      "category": "Electric Fans"
+    },
+    {
+      "sku": "2025-50-INV-09",
+      "name": "Rice Cooker",
+      "brand": "Hanabishi",
+      "model": "HRC-180",
+      "description": "1.8L rice cooker with keep-warm function.",
+      "unit_of_measure": "PC",
+      "current_stock": 6,
+      "cost_price": 0.0,
+      "selling_price": 0.0,
+      "is_active": true,
+      "category": "Kitchen"
+    },
+    {
+      "sku": "2025-50-INV-10",
+      "name": "Microwave Oven",
+      "brand": "Sharp",
+      "model": "R-652ZS",
+      "description": "20-liter digital microwave with 8 auto-cook menus.",
+      "unit_of_measure": "PC",
+      "current_stock": 2,
+      "cost_price": 7500.0,
+      "selling_price": 8500.0,
+      "is_active": true,
+      "category": "Kitchen"
+    },
+    {
+      "sku": "2025-50-INV-11",
+      "name": "Electric Kettle",
+      "brand": "Hanabishi",
+      "model": "HWK-117",
+      "description": "1.7L stainless steel kettle with auto shut-off safety feature.",
+      "unit_of_measure": "PC",
+      "current_stock": 0,
+      "cost_price": 4000.0,
+      "selling_price": 7000.0,
+      "is_active": true,
+      "category": "Kitchen"
+    },
+    {
+      "sku": "2025-50-INV-12",
+      "name": "Washing Machine",
+      "brand": "Sony",
+      "model": "TMAC-12",
+      "description": "Cleaning Clothes",
+      "unit_of_measure": "PC",
+      "current_stock": 5,
+      "cost_price": 5500.0,
+      "selling_price": 8000.0,
+      "is_active": true,
+      "category": "Washing Machines"
+    }
+  ]
+}

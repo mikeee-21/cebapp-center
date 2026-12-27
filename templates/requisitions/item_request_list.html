@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Internal Item Requests{% endblock %}
+{% block page_title %}Internal Item Requests{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Any department can request items — Inventory checks live stock, releases &amp; deducts on handover, or converts shortfalls to a PR</p>{% endblock %}
+
+{% block content %}
+<div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+  <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+    <form method="get" class="flex items-center gap-2">
+      <select name="status" onchange="this.form.submit()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <option value="">All Statuses</option>
+        {% for code, label in status_choices %}
+          <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </form>
+
+    <a href="{% url 'requisitions:item_request_create' %}"
+       class="px-4 py-2 rounded-xl bg-maroon-900 hover:bg-maroon-800 text-white text-sm font-semibold whitespace-nowrap">
+      + Request Item
+    </a>
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm text-left">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+        <tr>
+          <th class="px-5 py-3 whitespace-nowrap">Request #</th>
+          <th class="px-5 py-3">Purpose &amp; Requester</th>
+          <th class="px-5 py-3 text-center whitespace-nowrap">Issued / Req</th>
+          <th class="px-5 py-3 whitespace-nowrap">Priority</th>
+          <th class="px-5 py-3 whitespace-nowrap">Status</th>
+          <th class="px-5 py-3 whitespace-nowrap">Date</th>
+          <th class="px-5 py-3 text-right whitespace-nowrap">Action</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for r in item_requests %}
+        <tr class="hover:bg-slate-50/70">
+          <td class="px-5 py-3.5 font-mono text-xs font-bold text-maroon-900 whitespace-nowrap">{{ r.code }}</td>
+          <td class="px-5 py-3.5">
+            <p class="font-semibold text-slate-900">{{ r.purpose }}</p>
+            <p class="text-xs text-slate-500">
+              {{ r.requested_by.full_name|default:"—" }}
+              {% if r.requesting_department %} &middot; {{ r.requesting_department.name }}{% endif %}
+            </p>
+          </td>
+          <td class="px-5 py-3.5 text-center text-xs font-semibold text-slate-700 whitespace-nowrap">
+            {{ r.total_issued }} / {{ r.total_requested }} units
+          </td>
+          <td class="px-5 py-3.5 whitespace-nowrap">
+            {% if r.priority == 'urgent' %}
+              <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">Urgent</span>
+            {% else %}
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">Normal</span>
+            {% endif %}
+          </td>
+          <td class="px-5 py-3.5 whitespace-nowrap">
+            <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap
+              {% if r.status == 'pending' %}bg-amber-100 text-amber-800
+              {% elif r.status == 'partially_issued' %}bg-sky-100 text-sky-800
+              {% elif r.status == 'in_procurement' %}bg-purple-100 text-purple-800
+              {% elif r.status == 'issued' %}bg-emerald-100 text-emerald-800
+              {% else %}bg-rose-100 text-rose-800{% endif %}">
+              {{ r.get_status_display }}
+            </span>
+          </td>
+          <td class="px-5 py-3.5 text-xs text-slate-500 whitespace-nowrap">{{ r.created_at|date:"M d, Y" }}</td>
+          <td class="px-5 py-3.5 text-right whitespace-nowrap">
+            <a href="{% url 'requisitions:item_request_detail' r.id %}"
+               class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap">
+              View &rarr;
+            </a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="px-5 py-12 text-center text-slate-400">No internal item requests yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Supplier Returns{% endblock %}
+{% block page_title %}Supplier Return Cases{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Defective or rejected deliveries tracked from receiving inspection through supplier resolution</p>{% endblock %}
+
+{% block content %}
+<div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm text-left">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+        <tr>
+          <th class="px-5 py-3">Return #</th>
+          <th class="px-5 py-3">Supplier &amp; PO</th>
+          <th class="px-5 py-3">Items &amp; Reason</th>
+          <th class="px-5 py-3">Status</th>
+          {% if user.role == 'purchasing' or user.role == 'inventory' %}<th class="px-5 py-3 text-right">Update Resolution</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for rc in returns %}
+        <tr x-data="{
+          status: '{{ rc.status }}',
+          notes: '{{ rc.resolution_notes|escapejs }}',
+          saving: false,
+          async update() {
+            this.saving = true;
+            try {
+              const res = await CebApp.request('/receiving/returns/{{ rc.id }}/update/', {
+                body: { status: this.status, resolution_notes: this.notes }
+              });
+              CebApp.toast(res.message);
+              setTimeout(() => location.reload(), 500);
+            } catch (e) { CebApp.toast(e.message, 'error'); }
+            finally { this.saving = false; }
+          }
+        }" class="hover:bg-slate-50/70">
+          <td class="px-5 py-4">
+            <p class="font-mono text-xs font-bold text-rose-800">{{ rc.code }}</p>
+            <p class="text-[11px] text-slate-400">{{ rc.created_at|date:"M d, Y" }}</p>
+          </td>
+          <td class="px-5 py-4">
+            <p class="font-semibold text-slate-900">{{ rc.supplier.name|default:"—" }}</p>
+            <p class="text-xs text-slate-500">{{ rc.purchase_order.code|default:"—" }}</p>
+          </td>
+          <td class="px-5 py-4 text-xs">
+            <p class="font-semibold text-slate-800">{{ rc.total_returned_qty }} unit(s) returned</p>
+            <p class="text-slate-600 mt-0.5">{{ rc.reason }}</p>
+            {% if rc.resolution_notes %}<p class="text-emerald-700 mt-1">Resolution: {{ rc.resolution_notes }}</p>{% endif %}
+          </td>
+          <td class="px-5 py-4">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold
+              {% if rc.status == 'open' %}bg-rose-100 text-rose-800
+              {% elif rc.status == 'with_supplier' %}bg-amber-100 text-amber-800
+              {% else %}bg-emerald-100 text-emerald-800{% endif %}">
+              {{ rc.get_status_display }}
+            </span>
+          </td>
+          {% if user.role == 'purchasing' or user.role == 'inventory' %}
+          <td class="px-5 py-4 text-right">
+            <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2">
+              <select x-model="status" class="rounded-lg border border-slate-300 px-2 py-1 text-xs">
+                {% for code, label in status_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+              </select>
+              <input x-model="notes" placeholder="Resolution note..." class="rounded-lg border border-slate-300 px-2 py-1 text-xs w-40">
+              <button @click="update()" :disabled="saving"
+                      class="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer">Save</button>
+            </div>
+          </td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="px-5 py-12 text-center text-slate-400">No supplier return cases logged.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

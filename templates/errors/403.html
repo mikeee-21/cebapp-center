@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Access Denied{% endblock %}
+{% block page_title %}Access Denied{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto mt-16 bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-xs">
+  <div class="w-14 h-14 mx-auto rounded-full bg-rose-100 text-rose-700 flex items-center justify-center mb-4">
+    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+  </div>
+  <h2 class="text-xl font-bold text-slate-900">403 — Permission Denied</h2>
+  <p class="mt-2 text-sm text-slate-600">
+    Your role (<span class="font-semibold text-slate-800">{{ user.get_role_display }}</span>) does not have permission to access this module.
+  </p>
+  <a href="{% url 'core:dashboard' %}"
+     class="mt-6 inline-flex items-center px-4 py-2 rounded-lg bg-maroon-900 text-white text-sm font-semibold hover:bg-maroon-800 transition">
+    Back to Dashboard
+  </a>
+</div>
+{% endblock %}

@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Approve {{ batch.code }}{% endblock %}
+{% block page_title %}Consolidated Approval: {{ batch.code }}{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">{{ batch.requisition.code }} — {{ batch.requisition.title }}</p>{% endblock %}
+
+{% block content %}
+<div x-data="{
+  selections: {
+    {% for row in rows %}
+      '{{ row.item.id }}': {% for c in row.quotes %}{% if c.quote and c.quote.unit_price == row.lowest_price %}{{ c.quote.id }}{% endif %}{% endfor %}null,
+    {% endfor %}
+  },
+  prices: {
+    {% for row in rows %}
+      {% for c in row.quotes %}{% if c.quote %}'{{ c.quote.id }}': {{ c.quote.total_price }},{% endif %}{% endfor %}
+    {% endfor %}
+  },
+  decision_notes: '',
+  working: false,
+  get estimatedTotal() {
+    return Object.values(this.selections).reduce((acc, qid) => acc + (Number(this.prices[String(qid)]) || 0), 0);
+  },
+  async approve() {
+    if (!confirm('Approve this requisition and generate Purchase Order(s) for the selected winning suppliers?')) return;
+    this.working = true;
+    try {
+      const res = await CebApp.request('{% url 'purchasing:approval_approve' batch.id %}', {
+        body: { selections: this.selections, decision_notes: this.decision_notes }
+      });
+      CebApp.toast(res.message);
+      setTimeout(() => { window.location.href = '{% url 'purchasing:po_list' %}'; }, 700);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+    finally { this.working = false; }
+  },
+  async reject() {
+    if (!this.decision_notes.trim()) { CebApp.toast('Enter revision/rejection notes first.', 'error'); return; }
+    this.working = true;
+    try {
+      const res = await CebApp.request('{% url 'purchasing:approval_reject' batch.id %}', {
+        body: { decision_notes: this.decision_notes }
+      });
+      CebApp.toast(res.message);
+      setTimeout(() => { window.location.href = '{% url 'purchasing:approval_queue' %}'; }, 600);
+    } catch (e) { CebApp.toast(e.message, 'error'); }
+    finally { this.working = false; }
+  }
+}" x-init="
+  // Auto-clean preselected lowest quote values (strip trailing null)
+  {% for row in rows %}
+    {% for c in row.quotes %}{% if c.quote and c.quote.unit_price == row.lowest_price %}
+      selections['{{ row.item.id }}'] = {{ c.quote.id }};
+    {% endif %}{% endfor %}
+  {% endfor %}
+" class="space-y-6">
+
+  <!-- Context Banner -->
+  <div class="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <p class="text-xs text-slate-500">Requisition Context</p>
+      <p class="font-bold text-slate-900">{{ batch.requisition.title }}</p>
+      <p class="text-xs text-slate-500 mt-0.5">Requested by {{ batch.requisition.requested_by.full_name|default:"—" }} &middot; {{ batch.requisition.remarks|default:"No remarks" }}</p>
+    </div>
+    <div class="text-right">
+      <p class="text-xs text-slate-500">Selected Total Spend</p>
+      <p class="text-2xl font-extrabold text-maroon-900" x-text="CebApp.formatPHP(estimatedTotal)"></p>
+    </div>
+  </div>
+
+  <!-- Supplier Selection Matrix -->
+  <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-100">
+      <h3 class="text-sm font-bold text-slate-900">Select Winning Supplier per Line Item (Lowest Price Pre-Selected)</h3>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-5 py-3 min-w-[220px]">Appliance &amp; Stock Context</th>
+            <th class="px-4 py-3 text-center">Order Qty</th>
+            {% for s in invited_suppliers %}
+              <th class="px-4 py-3 min-w-[190px] normal-case text-slate-800">{{ s.name }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for row in rows %}
+          <tr>
+            <td class="px-5 py-4">
+              <p class="font-semibold text-slate-900">{{ row.item.item_name }}</p>
+              <p class="text-xs text-slate-500">{{ row.item.brand }} {{ row.item.model_number }}</p>
+              {% if row.item.inventory_item %}
+                <p class="text-[11px] font-semibold text-amber-700 mt-0.5">
+                  On Hand: {{ row.item.inventory_item.current_stock }} (Reorder: {{ row.item.inventory_item.reorder_level }})
+                </p>
+              {% endif %}
+            </td>
+            <td class="px-4 py-4 text-center font-bold">{{ row.item.quantity }}</td>
+            {% for cell in row.quotes %}
+            <td class="px-4 py-4">
+              {% if cell.quote %}
+                <label class="block p-3 rounded-xl border cursor-pointer transition"
+                       :class="selections['{{ row.item.id }}'] == {{ cell.quote.id }} ? 'border-maroon-800 bg-maroon-50 ring-2 ring-maroon-900/15' : 'border-slate-200 hover:bg-slate-50'">
+                  <div class="flex items-start gap-2">
+                    <input type="radio" name="item_{{ row.item.id }}" value="{{ cell.quote.id }}"
+                           x-model.number="selections['{{ row.item.id }}']"
+                           {% if batch.status != 'pending_approval' or user.role != 'top_management' %}disabled{% endif %}
+                           class="mt-1 accent-maroon-900">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center justify-between gap-1">
+                        <span class="font-bold text-slate-900">₱{{ cell.quote.unit_price|floatformat:2|intcomma }}</span>
+                        {% if row.lowest_price == cell.quote.unit_price %}
+                          <span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">BEST</span>
+                        {% endif %}
+                      </div>
+                      <p class="text-[11px] text-slate-600 mt-0.5">Total: ₱{{ cell.quote.total_price|floatformat:2|intcomma }}</p>
+                      <p class="text-[11px] text-slate-400">Lead: {{ cell.quote.lead_time_days }} day(s)</p>
+                    </div>
+                  </div>
+                </label>
+              {% else %}
+                <span class="text-xs text-slate-400">No quote</span>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Decision Panel -->
+  {% if batch.status == 'pending_approval' and user.role == 'top_management' %}
+  <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">Management Decision Remarks (required if rejecting)</label>
+      <textarea x-model="decision_notes" rows="2" placeholder="Optional approval note or revision instructions for Purchasing..."
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
+    </div>
+    <div class="flex flex-wrap items-center justify-end gap-3">
+      <button @click="reject()" :disabled="working" type="button"
+              class="px-4 py-2.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 text-sm font-semibold hover:bg-rose-100 cursor-pointer">
+        Reject &amp; Return to Purchasing
+      </button>
+      <button @click="approve()" :disabled="working" type="button"
+              class="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-xs cursor-pointer">
+        Approve &amp; Generate Purchase Order(s)
+      </button>
+    </div>
+  </div>
+  {% elif batch.decision_notes %}
+  <div class="bg-slate-100 rounded-2xl p-4 text-sm text-slate-700">
+    <strong>Decision Notes:</strong> {{ batch.decision_notes }}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Inventory Reports{% endblock %}
+{% block page_title %}Inventory Valuation &amp; Movement Report{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Live inventory valuation, reorder watchlist, and immutable stock ledger</p>{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="flex justify-end no-print">
+    <button onclick="window.print()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+      Print Report
+    </button>
+  </div>
+
+  <!-- Valuation Summary -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Total Units</p>
+      <p class="text-2xl font-extrabold text-slate-900 mt-1">{{ total_units|intcomma }}</p>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Inventory Cost Value</p>
+      <p class="text-2xl font-extrabold text-slate-900 mt-1">₱{{ total_cost_val|floatformat:2|intcomma }}</p>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Retail Sales Value</p>
+      <p class="text-2xl font-extrabold text-maroon-900 mt-1">₱{{ total_sales_val|floatformat:2|intcomma }}</p>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-2xl p-5">
+      <p class="text-xs font-semibold uppercase text-slate-500">Projected Gross Profit</p>
+      <p class="text-2xl font-extrabold text-emerald-700 mt-1">₱{{ potential_profit|floatformat:2|intcomma }}</p>
+    </div>
+  </div>
+
+  <!-- Low Stock Watchlist -->
+  {% if low_items %}
+  <div class="bg-white border border-amber-200 rounded-2xl overflow-hidden">
+    <div class="px-5 py-3.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
+      <h2 class="text-sm font-bold text-amber-900">Low &amp; Out-of-Stock Watchlist ({{ low_items|length }})</h2>
+      {% if user.role == 'inventory' %}
+        <a href="{% url 'requisitions:create' %}?low_stock=1" class="text-xs font-bold text-maroon-900 hover:underline no-print">Create Replenishment PR &rarr;</a>
+      {% endif %}
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+          <tr>
+            <th class="px-5 py-2.5">SKU &amp; Item</th>
+            <th class="px-5 py-2.5 text-right">On Hand</th>
+            <th class="px-5 py-2.5 text-right">Reorder Level</th>
+            <th class="px-5 py-2.5 text-right">Suggested Order</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for i in low_items %}
+          <tr>
+            <td class="px-5 py-2.5 font-medium text-slate-900">{{ i.sku }} — {{ i.name }} ({{ i.brand }})</td>
+            <td class="px-5 py-2.5 text-right font-bold text-rose-700">{{ i.current_stock }}</td>
+            <td class="px-5 py-2.5 text-right text-slate-600">{{ i.reorder_level }}</td>
+            <td class="px-5 py-2.5 text-right font-semibold text-slate-900">{{ i.suggested_reorder_qty }} {{ i.unit_of_measure }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Movement Ledger -->
+  <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-100">
+      <h2 class="text-base font-bold text-slate-900">Recent Stock Movement Ledger (Last 50)</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-4 py-3">Date</th>
+            <th class="px-4 py-3">Reference</th>
+            <th class="px-4 py-3">Item</th>
+            <th class="px-4 py-3">Type / Reason</th>
+            <th class="px-4 py-3 text-right">In / Out</th>
+            <th class="px-4 py-3 text-right">Balance</th>
+            <th class="px-4 py-3">By</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for m in movements %}
+          <tr class="hover:bg-slate-50/70">
+            <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{{ m.created_at|date:"M d, Y H:i" }}</td>
+            <td class="px-4 py-3 font-mono text-xs font-semibold">{{ m.reference_code }}</td>
+            <td class="px-4 py-3 font-medium text-slate-900">{{ m.item.name }} <span class="text-xs text-slate-400">({{ m.item.sku }})</span></td>
+            <td class="px-4 py-3 text-xs">{{ m.get_movement_type_display }} &middot; {{ m.get_reason_display }}</td>
+            <td class="px-4 py-3 text-right font-bold">
+              {% if m.qty_in %}<span class="text-emerald-700">+{{ m.qty_in }}</span>{% else %}<span class="text-rose-700">-{{ m.qty_out }}</span>{% endif %}
+            </td>
+            <td class="px-4 py-3 text-right font-semibold">{{ m.balance_after }}</td>
+            <td class="px-4 py-3 text-xs text-slate-600">{{ m.performed_by.full_name|default:"System" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">No stock movements recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

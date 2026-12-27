@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Pricing & Margins{% endblock %}
+{% block page_title %}Stock Pricing &amp; Margins{% endblock %}
+{% block page_subtitle %}<p class="text-xs text-slate-500">Maintain unit cost and retail selling prices with live margin calculation</p>{% endblock %}
+
+{% block content %}
+<div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm text-left">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+        <tr>
+          <th class="px-5 py-3">SKU &amp; Appliance</th>
+          <th class="px-5 py-3 text-right">Stock</th>
+          <th class="px-5 py-3 text-right">Cost Price (₱)</th>
+          <th class="px-5 py-3 text-right">Selling Price (₱)</th>
+          <th class="px-5 py-3 text-right">Margin</th>
+          <th class="px-5 py-3 text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for item in items %}
+        <tr x-data="{
+          cost: '{{ item.cost_price }}',
+          selling: '{{ item.selling_price }}',
+          saving: false,
+          get margin() {
+            const c = parseFloat(this.cost) || 0;
+            const s = parseFloat(this.selling) || 0;
+            return c > 0 && s > 0 ? (((s - c) / c) * 100).toFixed(1) + '%' : '—';
+          },
+          async save() {
+            this.saving = true;
+            try {
+              const res = await CebApp.request('/inventory/pricing/{{ item.id }}/update/', {
+                body: { cost_price: this.cost, selling_price: this.selling }
+              });
+              CebApp.toast(res.message);
+            } catch (e) { CebApp.toast(e.message, 'error'); }
+            finally { this.saving = false; }
+          }
+        }" class="hover:bg-slate-50/70">
+          <td class="px-5 py-3.5">
+            <p class="font-semibold text-slate-900">{{ item.name }}</p>
+            <p class="text-xs text-slate-500">{{ item.sku }} &middot; {{ item.brand }} {{ item.model_number }}</p>
+          </td>
+          <td class="px-5 py-3.5 text-right font-semibold">{{ item.current_stock }}</td>
+          <td class="px-5 py-3.5 text-right">
+            <input x-model="cost" type="number" step="0.01" min="0"
+                   class="w-32 text-right rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+          </td>
+          <td class="px-5 py-3.5 text-right">
+            <input x-model="selling" type="number" step="0.01" min="0"
+                   class="w-32 text-right rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+          </td>
+          <td class="px-5 py-3.5 text-right font-semibold text-emerald-700" x-text="margin"></td>
+          <td class="px-5 py-3.5 text-right">
+            <button @click="save()" :disabled="saving"
+                    class="px-3 py-1.5 rounded-lg bg-maroon-900 hover:bg-maroon-800 text-white text-xs font-semibold cursor-pointer">
+              <span x-text="saving ? 'Saving...' : 'Save'"></span>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
